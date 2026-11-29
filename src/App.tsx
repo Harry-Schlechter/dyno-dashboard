@@ -9,15 +9,12 @@ import { ChatProvider } from './components/chat/ChatContext';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from './lib/auth';
 import HomePage from './pages/HomePage';
-import NutritionPage from './pages/NutritionPage';
 import CutPage from './pages/CutPage';
-import WorkoutsPage from './pages/WorkoutsPage';
-import SleepPage from './pages/SleepPage';
 import FinancesPage from './pages/FinancesPage';
+import HealthPage from './pages/HealthPage';
 import TasksPage from './pages/TasksPage';
 import CalendarPage from './pages/CalendarPage';
 import JournalPage from './pages/JournalPage';
-import NotesPage from './pages/NotesPage';
 import SettingsPage from './pages/SettingsPage';
 import PatternsPage from './pages/PatternsPage';
 import SpacesPage from './pages/SpacesPage';
@@ -90,16 +87,17 @@ const DashboardRoutes: React.FC = () => {
   return (
     <Routes>
       <Route path="/" element={isGuest ? <Navigate to="/spaces" replace /> : <HomePage />} />
-      <Route path="/nutrition"     element={ownerOnly(<NutritionPage />)} />
-      <Route path="/cut"           element={ownerOnly(<CutPage />)} />
-      <Route path="/fitness"       element={ownerOnly(<WorkoutsPage />)} />
-      <Route path="/workouts"      element={<Navigate to="/fitness" replace />} />
-      <Route path="/sleep"         element={ownerOnly(<SleepPage />)} />
-      <Route path="/finances"      element={ownerOnly(<FinancesPage />)} />
-      <Route path="/tasks"         element={ownerOnly(<TasksPage />)} />
-      <Route path="/calendar"      element={ownerOnly(<CalendarPage />)} />
-      <Route path="/journal"       element={ownerOnly(<JournalPage />)} />
-      <Route path="/notes"         element={ownerOnly(<NotesPage />)} />
+      <Route path="/health"        element={ownerOnly(<HealthPage />)} />
+      <Route path="/nutrition"      element={<Navigate to="/health" replace />} />
+      <Route path="/sleep"          element={<Navigate to="/health" replace />} />
+      <Route path="/fitness"        element={<Navigate to="/health" replace />} />
+      <Route path="/workouts"       element={<Navigate to="/health" replace />} />
+      <Route path="/cut"            element={ownerOnly(<CutPage />)} />
+      <Route path="/finances"       element={ownerOnly(<FinancesPage />)} />
+      <Route path="/tasks"          element={ownerOnly(<TasksPage />)} />
+      <Route path="/calendar"       element={ownerOnly(<CalendarPage />)} />
+      <Route path="/journal"        element={ownerOnly(<JournalPage />)} />
+      <Route path="/notes"          element={<Navigate to="/" replace />} />
       <Route path="/settings"      element={<SettingsPage />} />
       <Route path="/patterns"      element={ownerOnly(<PatternsPage />)} />
       <Route path="/correlations"  element={<Navigate to="/patterns" replace />} />

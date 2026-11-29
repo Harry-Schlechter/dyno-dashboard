@@ -16,20 +16,16 @@ import {
 } from '@mui/material';
 import {
   Home,
-  Restaurant,
   TrendingDown,
-  FitnessCenter,
-  Bedtime,
   AccountBalance,
   CheckCircle,
   CalendarMonth,
-  ViewTimeline,
   Book,
-  StickyNote2,
   Insights,
   Mic,
   ChatBubbleOutline,
   AutoAwesome,
+  FavoriteBorder,
   Settings as SettingsIcon,
   Menu as MenuIcon,
 } from '@mui/icons-material';
@@ -39,18 +35,15 @@ import { useChat } from '../chat/ChatContext';
 const DRAWER_WIDTH = 200;
 
 const ALL_NAV_ITEMS = [
-  { label: 'Home', path: '/', icon: Home },
-  { label: 'Nutrition', path: '/nutrition', icon: Restaurant },
-  { label: 'Cut', path: '/cut', icon: TrendingDown },
-  { label: 'Fitness', path: '/fitness', icon: FitnessCenter },
-  { label: 'Sleep', path: '/sleep', icon: Bedtime },
+  { label: 'Home',       path: '/',         icon: Home },
+  { label: 'Finances',  path: '/finances',  icon: AccountBalance },
+  { label: 'Health',    path: '/health',    icon: FavoriteBorder },
+  { label: 'Cut',       path: '/cut',       icon: TrendingDown },
+  { label: 'Tasks',     path: '/tasks',     icon: CheckCircle },
+  { label: 'Calendar',  path: '/calendar',  icon: CalendarMonth },
   { label: 'Reflections', path: '/journal', icon: Book },
-  { label: 'Notes', path: '/notes', icon: StickyNote2 },
-  { label: 'Finances', path: '/finances', icon: AccountBalance },
-  { label: 'Tasks', path: '/tasks', icon: CheckCircle },
-  { label: 'Calendar', path: '/calendar', icon: CalendarMonth },
-  { label: 'Patterns', path: '/patterns', icon: Insights },
-  { label: 'Spaces', path: '/spaces', icon: AutoAwesome },
+  { label: 'Patterns',  path: '/patterns',  icon: Insights },
+  { label: 'Spaces',    path: '/spaces',    icon: AutoAwesome },
 ];
 
 // Guests only see Spaces.

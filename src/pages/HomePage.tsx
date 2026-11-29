@@ -8,8 +8,8 @@ import PersonaActivityStrip from '../components/home/PersonaActivityStrip';
 import RecoveryRing from '../components/home/RecoveryRing';
 import TodayPanel from '../components/home/TodayPanel';
 import BriefingCard from '../components/home/BriefingCard';
-import TopRecommendations from '../components/home/TopRecommendations';
 import StreakBadges from '../components/home/StreakBadges';
+import AddTaskWidget from '../components/home/AddTaskWidget';
 
 import { etNow } from '../lib/et';
 const getGreeting = (): string => {
@@ -44,10 +44,6 @@ const HomePage: React.FC = () => {
           <BriefingCard />
         </Box>
 
-        <Box sx={{ mb: 2.5 }}>
-          <TopRecommendations />
-        </Box>
-
         <Grid container spacing={{ xs: 1.5, sm: 2 }}>
           <Grid size={{ xs: 12, sm: 4 }}>
             <RecoveryRing />
@@ -63,6 +59,9 @@ const HomePage: React.FC = () => {
 
       {/* ── EVERYTHING ELSE ───────────────────────────────────────────────── */}
       <Grid container spacing={{ xs: 2, sm: 2.5 }}>
+        <Grid size={{ xs: 12 }}>
+          <AddTaskWidget />
+        </Grid>
         <Grid size={{ xs: 12, lg: 8 }}>
           <Box sx={{ mb: 3 }}>
             <TodayPanel />
