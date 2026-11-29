@@ -39,7 +39,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
   interface RecurringCharge {
     id: string; name: string; amount: number; frequency: string;
     category: string; merchant_pattern: string | null; amount_tolerance: number;
-    day_of_month: number | null; notes: string | null;
+    day_of_month: number | null; next_expected_date: string | null; notes: string | null;
   }
   const [recurringCharges, setRecurringCharges] = useState<RecurringCharge[]>([]);
 
@@ -86,11 +86,12 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
         .eq('active', true);
       if (recur) setRecurringCharges(recur as any[]);
 
-      // All-time reimbursement bucket — not limited to 13-month window
+      // Reimbursement bucket — from Nov 2026 onwards (when tracking started)
       const { data: reimTxs } = await supabase
         .from('financial_transactions')
-        .select('amount, original_amount, tags')
+        .select('amount, original_amount, tags, date')
         .eq('user_id', USER_ID)
+        .gte('date', '2026-11-01')
         .or('original_amount.not.is.null,tags.cs.{reimbursement_in}');
       if (reimTxs) {
         const expected = (reimTxs as any[]).reduce((sum, t) => {
@@ -220,7 +221,13 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
         const monthStr = currentMonth;
         const thisMonthTxs = raw.filter(t => t.date.startsWith(monthStr));
         const upcoming = recurringCharges
-          .filter(r => r.frequency === 'monthly' || r.frequency === 'annual')
+          .filter(r => {
+            if (r.frequency === 'annual') {
+              // Only show annual charges in the month they're actually due
+              return !!(r.next_expected_date && r.next_expected_date.startsWith(monthStr));
+            }
+            return r.frequency === 'monthly';
+          })
           .map(r => {
             const pattern = (r.merchant_pattern || '').toLowerCase();
             const posted = pattern
