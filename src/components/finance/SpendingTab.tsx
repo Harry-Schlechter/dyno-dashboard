@@ -9,8 +9,8 @@ import { Transaction } from '../../hooks/useFinances';
 import { formatCurrency, formatDateShort, formatMonth } from '../../lib/formatters';
 import { xAxisProps, yAxisProps, GRID_STROKE, ChartTooltip } from '../../lib/chartTheme';
 import {
-  Bucket, BUCKET_COLOR, BUCKET_LABEL, ONE_OFF_TAG, buildMonthRows, categoryTrends,
-  lastMonths, mean, median, toSpendTxs, topMerchants,
+  Bucket, BUCKET_COLOR, BUCKET_LABEL, ONE_OFF_TAG, buildMonthRows,
+  lastMonths, mean, median, toSpendTxs,
 } from '../../lib/spending';
 
 const MONTHS_SHOWN = 12;
@@ -34,7 +34,8 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [budgetTargets, setBudgetTargets] = useState<Record<string, number>>({});
-  const [reimbursementOutstanding, setReimbursementOutstanding] = useState<number | null>(null);
+  interface ReimbursementTx { id: string; merchant: string; date: string; owed: number; }
+  const [reimbursementTxns, setReimbursementTxns] = useState<ReimbursementTx[]>([]);
 
   interface RecurringCharge {
     id: string; name: string; amount: number; frequency: string;
@@ -86,24 +87,28 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
         .eq('active', true);
       if (recur) setRecurringCharges(recur as any[]);
 
-      // Reimbursement bucket — from Nov 2026 onwards (when tracking started)
+      // Reimbursement bucket — split transactions where Harry is owed money back
       const { data: reimTxs } = await supabase
         .from('financial_transactions')
-        .select('amount, original_amount, tags, date')
+        .select('id, amount, original_amount, tags, date, merchant_name, description')
         .eq('user_id', USER_ID)
         .gte('date', '2026-11-01')
-        .or('original_amount.not.is.null,tags.cs.{reimbursement_in}');
+        .not('original_amount', 'is', null)
+        .order('date', { ascending: false });
       if (reimTxs) {
-        const expected = (reimTxs as any[]).reduce((sum, t) => {
-          const orig = Math.abs(Number(t.original_amount));
-          const amt = Math.abs(Number(t.amount));
-          return orig > amt + 0.01 ? sum + (orig - amt) : sum;
-        }, 0);
-        const received = (reimTxs as any[]).reduce((sum, t) => {
-          return Array.isArray(t.tags) && t.tags.includes('reimbursement_in') && Number(t.amount) > 0
-            ? sum + Number(t.amount) : sum;
-        }, 0);
-        setReimbursementOutstanding(Math.max(0, expected - received));
+        const unpaid = (reimTxs as any[])
+          .filter(t => {
+            const orig = Math.abs(Number(t.original_amount));
+            const amt = Math.abs(Number(t.amount));
+            return orig > amt + 0.01;
+          })
+          .map(t => ({
+            id: t.id,
+            merchant: t.merchant_name || t.description || 'Unknown',
+            date: t.date,
+            owed: Math.abs(Number(t.original_amount)) - Math.abs(Number(t.amount)),
+          }));
+        setReimbursementTxns(unpaid);
       }
     } catch (e: any) {
       setError(e.message || 'Failed to load transactions');
@@ -159,8 +164,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
   const shownTxs = monthTxs.filter(t => bucketFilter.includes(t.bucket) && (!catFilter || t.category === catFilter) && (!reviewOnly || t.review));
   const reviewCount = spend.filter(t => t.review && t.date >= `${completeMonths[Math.max(0, completeMonths.length - 3)]}-01`).length;
 
-  const trends = useMemo(() => categoryTrends(spend, completeMonths, 3), [spend, completeMonths]);
-  const merchants = useMemo(() => topMerchants(spend, completeMonths.slice(-3), 12), [spend, completeMonths]);
+
 
   if (loading && !raw.length) return <Typography color="text.secondary">Loading spending…</Typography>;
   if (error) return <Typography color="error">{error}</Typography>;
@@ -249,21 +253,24 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
       })()}
 
       {/* ── reimbursement bucket ── */}
-      {reimbursementOutstanding !== null && (
+      {reimbursementTxns.length > 0 && (
         <Grid size={{ xs: 12 }}>
-          {reimbursementOutstanding > 10 ? (
-            <Box sx={{ px: 2, py: 1.25, borderRadius: 2, bgcolor: 'rgba(255,152,0,0.07)', border: '1px solid rgba(255,152,0,0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography variant="body2">
-                <span style={{ color: '#FF9800' }}>⚠️ <strong>{fmt0(reimbursementOutstanding)}</strong></span>
-                <span style={{ color: 'rgba(255,255,255,0.55)' }}> owed back to you — fronted for group dinners, therapy, etc. (all-time running total)</span>
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 2, whiteSpace: 'nowrap' }}>not in your spend</Typography>
-            </Box>
-          ) : (
-            <Box sx={{ px: 2, py: 1, borderRadius: 2, bgcolor: 'rgba(76,175,80,0.05)', border: '1px solid rgba(76,175,80,0.2)', display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography variant="body2" color="#4CAF50">✓ Reimbursements clear</Typography>
-            </Box>
-          )}
+          <Box sx={{ px: 2, py: 1.5, borderRadius: 2, bgcolor: 'rgba(255,152,0,0.07)', border: '1px solid rgba(255,152,0,0.25)' }}>
+            <Typography variant="body2" color="#FF9800" fontWeight={600} sx={{ mb: 1 }}>
+              ⚠️ Awaiting reimbursement — {fmt0(reimbursementTxns.reduce((s, t) => s + t.owed, 0))} total
+            </Typography>
+            <Stack spacing={0.5}>
+              {reimbursementTxns.map(t => (
+                <Box key={t.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography variant="caption" color="rgba(255,255,255,0.65)">{t.merchant}</Typography>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography variant="caption" color="text.secondary">{t.date}</Typography>
+                    <Typography variant="caption" fontWeight={700} color="#FF9800">{fmt0(t.owed)}</Typography>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          </Box>
         </Grid>
       )}
 
@@ -446,58 +453,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
         );
       })()}
 
-      {/* ── where to trim ── */}
-      <Grid size={{ xs: 12, md: 7 }}>
-        <Card sx={{ height: '100%', '&:hover': { transform: 'none' } }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600}>Where the baseline goes</Typography>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
-              Everyday spend only, average per month — last 3 full months vs the 3 before.
-            </Typography>
-            <Table size="small">
-              <TableHead>
-                <TableRow><TableCell>Category</TableCell><TableCell align="right">Last 3 mo</TableCell><TableCell align="right">Prior 3 mo</TableCell><TableCell align="right">Change</TableCell></TableRow>
-              </TableHead>
-              <TableBody>
-                {trends.filter(t => t.recent >= 20 || t.prior >= 20).map(t => (
-                  <TableRow key={t.category} hover>
-                    <TableCell>{t.category}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600 }}>{fmt0(t.recent)}</TableCell>
-                    <TableCell align="right">{t.prior ? fmt0(t.prior) : '—'}</TableCell>
-                    <TableCell align="right" sx={{ color: !t.prior ? 'text.secondary' : t.delta > 25 ? '#F44336' : t.delta < -25 ? '#4CAF50' : 'text.secondary' }}>
-                      {!t.prior ? '—' : `${t.delta > 0 ? '+' : '−'}${fmt0(Math.abs(t.delta))}`}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </Grid>
 
-      <Grid size={{ xs: 12, md: 5 }}>
-        <Card sx={{ height: '100%', '&:hover': { transform: 'none' } }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight={600}>Top everyday merchants</Typography>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>Last 3 full months, by total.</Typography>
-            <Table size="small">
-              <TableHead>
-                <TableRow><TableCell>Merchant</TableCell><TableCell align="right">Visits</TableCell><TableCell align="right">Avg</TableCell><TableCell align="right">Total</TableCell></TableRow>
-              </TableHead>
-              <TableBody>
-                {merchants.map(m => (
-                  <TableRow key={m.merchant} hover>
-                    <TableCell sx={{ maxWidth: 160 }}><Typography variant="body2" noWrap>{m.merchant}</Typography></TableCell>
-                    <TableCell align="right">{m.count}</TableCell>
-                    <TableCell align="right">{fmt0(m.avg)}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600 }}>{fmt0(m.total)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </Grid>
     </Grid>
   );
 };

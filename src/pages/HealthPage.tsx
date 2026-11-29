@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
-import { Box, Tabs, Tab, Grid } from '@mui/material';
-import RecoveryRing from '../components/home/RecoveryRing';
-import SleepWidget from '../components/home/SleepWidget';
-import MealsCaloriesWidget from '../components/home/MealsCaloriesWidget';
-import LatestWorkoutCard from '../components/workouts/LatestWorkoutCard';
+import { Box, Tabs, Tab } from '@mui/material';
+import HealthOverview from '../components/health/HealthOverview';
 import InsightsFeed from '../components/home/InsightsFeed';
 import SleepPage from './SleepPage';
 import NutritionPage from './NutritionPage';
@@ -27,20 +24,7 @@ const HealthPage: React.FC = () => {
 
       {tab === 0 && (
         <Box>
-          <Grid container spacing={{ xs: 1.5, sm: 2 }} sx={{ mb: 3 }}>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <RecoveryRing />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <SleepWidget />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <MealsCaloriesWidget />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <LatestWorkoutCard />
-            </Grid>
-          </Grid>
+          <HealthOverview />
           <InsightsFeed limit={12} />
         </Box>
       )}

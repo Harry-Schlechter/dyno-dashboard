@@ -5,7 +5,7 @@ import {
   TextField, Select, MenuItem, InputAdornment, Tabs, Tab, LinearProgress,
   Tooltip as MuiTooltip,
 } from '@mui/material';
-import { Search, TrendingUp, TrendingDown, AccountBalance, CreditCard, Savings, ShowChart, CallSplit } from '@mui/icons-material';
+import { Search, TrendingUp, TrendingDown, AccountBalance, CreditCard, Savings, ShowChart, CallSplit, ExpandMore, ExpandLess } from '@mui/icons-material';
 import {
   ComposedChart, Line, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   PieChart, Pie, Cell, Legend, BarChart, Bar, ReferenceLine,
@@ -69,6 +69,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 const FinancesPage: React.FC = () => {
   const { accounts, transactions, holdings, netWorth, monthlySpending, investmentActivity, loading, error, updateTransactionCategory, refetch } = useFinances();
   const [tab, setTab] = useState(0);
+  const [nwExpanded, setNwExpanded] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [dateRange, setDateRange] = useState<DateRange>(() => computeRange('this_month'));
@@ -247,142 +248,93 @@ const FinancesPage: React.FC = () => {
 
   return (
     <Box>
-      <Box sx={{ mb: { xs: 2, sm: 2.5, md: 3 }, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
+      <Box sx={{ mb: 2.5, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
         <Box>
           <Typography variant="h4" fontWeight={700}>Finances</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Net worth, investments, and spending</Typography>
         </Box>
         <AskSpecialistButton context={financeContext} />
       </Box>
 
+      {/* ─── Net Worth — above tabs, collapsible ─── */}
+      <Box sx={{ mb: 2.5, p: 2, borderRadius: 2, bgcolor: 'rgba(91,141,239,0.04)', border: '1px solid rgba(91,141,239,0.15)' }}>
+        <Box
+          onClick={() => setNwExpanded(e => !e)}
+          sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
+        >
+          <Stack direction="row" spacing={2} alignItems="baseline">
+            <Typography variant="h5" fontWeight={700} color="#5B8DEF">
+              {accounts.length ? formatCurrency(liveNetWorth) : '--'}
+            </Typography>
+            {netWorthChange !== null && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                {netWorthChange >= 0 ? <TrendingUp sx={{ color: '#4CAF50', fontSize: 15 }} /> : <TrendingDown sx={{ color: '#F44336', fontSize: 15 }} />}
+                <Typography variant="body2" fontWeight={600} color={netWorthChange >= 0 ? '#4CAF50' : '#F44336'} sx={{ fontSize: '0.8rem' }}>
+                  {netWorthChange >= 0 ? '+' : ''}{formatCurrency(netWorthChange)}
+                </Typography>
+              </Box>
+            )}
+          </Stack>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Stack direction="row" spacing={2} sx={{ display: { xs: 'none', sm: 'flex' } }}>
+              {[
+                { label: 'Retirement + HSA', value: netWorthBreakdown.retirement, color: '#764ba2' },
+                { label: 'Brokerage',        value: netWorthBreakdown.brokerage,  color: '#FF9800' },
+                { label: 'Cash + MMF',        value: netWorthBreakdown.cash,       color: '#4CAF50' },
+              ].map(row => (
+                <Box key={row.label} sx={{ textAlign: 'right' }}>
+                  <Typography variant="caption" color="text.secondary">{row.label}</Typography>
+                  <Typography variant="body2" fontWeight={600} sx={{ color: row.color }}>{formatCurrency(row.value)}</Typography>
+                </Box>
+              ))}
+            </Stack>
+            {nwExpanded ? <ExpandLess sx={{ color: 'text.secondary', fontSize: 20 }} /> : <ExpandMore sx={{ color: 'text.secondary', fontSize: 20 }} />}
+          </Box>
+        </Box>
+        {nwExpanded && (
+          <Box sx={{ mt: 2 }}>
+            <ResponsiveContainer width="100%" height={200}>
+              <ComposedChart data={netWorthChart}>
+                <defs>
+                  <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#5B8DEF" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#5B8DEF" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                <XAxis dataKey="month" stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: '#8b96a5', fontSize: 10 }} />
+                <YAxis stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: '#8b96a5', fontSize: 10 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                <Tooltip content={<CustomTooltip />} />
+                <Area type="monotone" dataKey="netWorth" name="Net Worth" stroke="#5B8DEF" fill="url(#nwGrad)" strokeWidth={2} dot={{ r: 2, fill: '#5B8DEF' }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Box>
+        )}
+      </Box>
+
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
-        <Tab value={0} label="Overview" />
+        <Tab value={0} label="Spending" />
         <Tab value={1} label="Investments" />
         <Tab value={2} label="Transactions" />
         <Tab value={3} label="Plan" />
         <Tab value={4} label="Rewards" />
       </Tabs>
 
-      {/* ═══════════════ OVERVIEW ═══════════════ */}
+      {/* ═══════════════ SPENDING ═══════════════ */}
       {tab === 0 && (
         <Grid container spacing={2.5}>
-          {/* Net Worth Hero (top of page) */}
-          <Grid size={{ xs: 12, md: 4 }}>
-            <Card>
-              <CardContent sx={{ textAlign: 'center', py: 3 }}>
-                <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1.5 }}>Net Worth</Typography>
-                <Typography variant="h3" fontWeight={700} sx={{ color: '#5B8DEF', mt: 1, mb: 0.5 }}>
-                  {accounts.length ? formatCurrency(liveNetWorth) : "--"}
-                </Typography>
-                {netWorthChange !== null && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-                    {netWorthChange >= 0 ? <TrendingUp sx={{ color: '#4CAF50', fontSize: 18 }} /> : <TrendingDown sx={{ color: '#F44336', fontSize: 18 }} />}
-                    <Typography variant="body2" fontWeight={600} color={netWorthChange >= 0 ? 'success.main' : 'error.main'}>
-                      {netWorthChange >= 0 ? '+' : ''}{formatCurrency(netWorthChange)}
-                      {netWorthChangePct !== null && ` (${netWorthChangePct >= 0 ? '+' : ''}${netWorthChangePct.toFixed(1)}%)`}
-                    </Typography>
-                  </Box>
-                )}
-                <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                  <Stack spacing={0.5}>
-                    {[
-                      { label: 'Retirement + HSA', value: netWorthBreakdown.retirement, color: '#764ba2' },
-                      { label: 'Brokerage',         value: netWorthBreakdown.brokerage,  color: '#FF9800' },
-                      { label: 'Cash + MMF',         value: netWorthBreakdown.cash,       color: '#4CAF50' },
-                    ].map(row => (
-                      <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: row.color }} />
-                          <Typography variant="caption" color="text.secondary">{row.label}</Typography>
-                        </Box>
-                        <Typography variant="body2" fontWeight={600}>{formatCurrency(row.value)}</Typography>
-                      </Box>
-                    ))}
-                  </Stack>
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {/* Net Worth Over Time chart */}
-          <Grid size={{ xs: 12, md: 8 }}>
-            <Card sx={{ '&:hover': { transform: 'none' } }}>
-              <CardContent>
-                <Typography variant="h6" gutterBottom>Net Worth Over Time</Typography>
-                <ResponsiveContainer width="100%" height={300}>
-                  <ComposedChart data={netWorthChart}>
-                    <defs>
-                      <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#5B8DEF" stopOpacity={0.15} />
-                        <stop offset="95%" stopColor="#5B8DEF" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                    <XAxis dataKey="month" stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: "#8b96a5", fontSize: 11 }} />
-                    <YAxis stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: "#8b96a5", fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Area type="monotone" dataKey="netWorth" name="Net Worth" stroke="#5B8DEF" fill="url(#nwGrad)" strokeWidth={2.5} dot={{ r: 3, fill: '#5B8DEF' }} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {/* Financial advisor voice + insights (collapsible) */}
-          <Grid size={{ xs: 12 }}>
-            <CollapsibleSection title="Your advisor & financial insights">
-              <Grid container spacing={2.5}>
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <AgentVoiceCard agentId="financial-advisor" />
-                </Grid>
-                <Grid size={{ xs: 12, md: 6 }}>
-                  <InsightsFeed
-                    agentId="financial-advisor"
-                    limit={5}
-                    title="Financial insights"
-                    emptyMessage="Financial advisor is watching spending and net worth — nothing flagged yet."
-                  />
-                </Grid>
-              </Grid>
-            </CollapsibleSection>
-          </Grid>
-
           {/* On Pace — current month savings extrapolation */}
           <Grid size={{ xs: 12 }}>
             <OnPaceCard />
           </Grid>
 
-          {/* Date range filter */}
+          {/* Full spending tab (bar chart + categories + transactions) */}
           <Grid size={{ xs: 12 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <DateRangeFilter value={dateRange} onChange={setDateRange} />
-            </Box>
+            <SpendingTab />
           </Grid>
 
-          {/* Spending intelligence: this month vs average + top category movers
-              (moved here from the Plan tab — it's spend-tracking, not planning). */}
-          <Grid size={{ xs: 12 }}>
-            <SpendingIntelligence transactions={transactions} monthlySpending={monthlySpending} />
-          </Grid>
-
-          {/* Category pie with drill-down */}
-          <Grid size={{ xs: 12, md: 7 }}>
-            <CategoryPieCard
-              transactions={transactions}
-              startDate={dateRange.start}
-              endDate={dateRange.end}
-              rangeLabel={rangeLabel}
-            />
-          </Grid>
-
-          {/* Subscriptions panel */}
+          {/* Subscriptions */}
           <Grid size={{ xs: 12, md: 5 }}>
             <SubscriptionsCard transactions={transactions} />
-          </Grid>
-
-          {/* Monthly spending (everyday vs one-offs) */}
-          <Grid size={{ xs: 12 }}>
-            <SpendingTab hideTransactions />
           </Grid>
 
           {/* Accounts grouped by type */}

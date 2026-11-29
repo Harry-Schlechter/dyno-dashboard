@@ -3,7 +3,7 @@ import {
   Card, CardContent, Typography, Box, Stack, Tabs, Tab, Chip,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip,
 } from '@mui/material';
-import { AccountBalance, ShowChart, Savings, WarningAmberOutlined } from '@mui/icons-material';
+import { AccountBalance, ShowChart, WarningAmberOutlined } from '@mui/icons-material';
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { FinancialAccount, InvestmentHolding, InvestmentActivity } from '../../hooks/useFinances';
 import { bucketForAccount, FinanceBucket } from '../../lib/finance';
@@ -18,20 +18,18 @@ interface Props {
   investmentActivity: InvestmentActivity[];
 }
 
-type ViewKey = 'all' | 'retirement' | 'brokerage' | 'cash';
+type ViewKey = 'all' | 'retirement' | 'brokerage';
 
 const VIEW_LABEL: Record<ViewKey, string> = {
   all: 'All Invested',
   retirement: 'Retirement',
   brokerage: 'Non-Retirement',
-  cash: 'Cash',
 };
 
 const VIEW_ICON: Record<ViewKey, React.ReactNode> = {
   all: <ShowChart sx={{ fontSize: 18 }} />,
   retirement: <ShowChart sx={{ fontSize: 18 }} />,
   brokerage: <AccountBalance sx={{ fontSize: 18 }} />,
-  cash: <Savings sx={{ fontSize: 18 }} />,
 };
 
 // Pick only the latest snapshot per account, then SUM by ticker.
@@ -85,44 +83,28 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
 
   // Group holdings by bucket (using override-aware bucket map)
   const holdingsByBucket = useMemo(() => {
-    const map: Record<Exclude<ViewKey, 'all'>, InvestmentHolding[]> = { retirement: [], brokerage: [], cash: [] };
+    const map: Record<Exclude<ViewKey, 'all'>, InvestmentHolding[]> = { retirement: [], brokerage: [] };
     for (const h of latestHoldings) {
       const acct = accountInfo.get(h.account_id);
       if (!acct) continue;
       const bucket = acct.bucket;
-      if (bucket === 'retirement' || bucket === 'brokerage') {
-        map[bucket].push(h);
-      }
+      if (bucket === 'retirement' || bucket === 'brokerage') map[bucket].push(h);
     }
     return map;
   }, [latestHoldings, accountInfo]);
 
-  // Cash: depository accounts + the SPAXX position inside Joint WROS (treat as emergency fund)
-  const cashAccounts = useMemo(
-    () => accounts.filter(a => a.is_active && bucketForAccount(a) === 'cash'),
-    [accounts],
-  );
+  // Bucket totals (Cash is NOT invested money — shown in net worth breakdown separately)
+  const bucketTotals = useMemo(() => ({
+    retirement: holdingsByBucket.retirement.reduce((s, h) => s + (h.current_value || 0), 0),
+    brokerage: holdingsByBucket.brokerage
+      .filter(h => h.asset_class !== 'Cash')
+      .reduce((s, h) => s + (h.current_value || 0), 0),
+  }), [holdingsByBucket]);
 
-  // Bucket totals
-  const bucketTotals = useMemo(() => {
-    const cashFromAccounts = cashAccounts.reduce((s, a) => s + (a.current_balance || 0), 0);
-    const cashFromHoldings = latestHoldings
-      .filter(h => h.asset_class === 'Cash')
-      .reduce((s, h) => s + (h.current_value || 0), 0);
-    return {
-      retirement: holdingsByBucket.retirement.reduce((s, h) => s + (h.current_value || 0), 0),
-      brokerage: holdingsByBucket.brokerage
-        .filter(h => h.asset_class !== 'Cash') // exclude SPAXX from brokerage equity total
-        .reduce((s, h) => s + (h.current_value || 0), 0),
-      cash: cashFromAccounts + cashFromHoldings,
-    };
-  }, [holdingsByBucket, latestHoldings, cashAccounts]);
-
-  const grandTotal = bucketTotals.retirement + bucketTotals.brokerage + bucketTotals.cash;
+  const grandTotal = bucketTotals.retirement + bucketTotals.brokerage;
 
   // Holdings grouped by account for the active view
   const accountsInView = useMemo(() => {
-    if (view === 'cash') return [];
     const byAccount = new Map<string, InvestmentHolding[]>();
     const list = view === 'all'
       ? [...holdingsByBucket.retirement, ...holdingsByBucket.brokerage.filter(h => h.asset_class !== 'Cash')]
@@ -140,41 +122,13 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
     })).sort((a, b) => b.total - a.total);
   }, [view, holdingsByBucket, accountInfo]);
 
-  // Allocation pie data — by asset class for 'all', by account name otherwise
+  // Allocation pie data — by account name (retirement/non-retirement views only)
   const allocationData = useMemo(() => {
-    if (view === 'all') {
-      const byClass = new Map<string, number>();
-      for (const { holdings: hs } of accountsInView) {
-        for (const h of hs) {
-          const cls = h.asset_class || 'Other';
-          byClass.set(cls, (byClass.get(cls) || 0) + (h.current_value || 0));
-        }
-      }
-      return [...byClass.entries()]
-        .map(([name, value]) => ({ name, value: Math.round(value) }))
-        .filter(d => d.value > 0)
-        .sort((a, b) => b.value - a.value);
-    }
-    if (view === 'cash') {
-      const data: { name: string; value: number }[] = [];
-      for (const a of cashAccounts) {
-        if (a.current_balance > 0) data.push({ name: a.account_name, value: Math.round(a.current_balance) });
-      }
-      // SPAXX from Joint WROS as its own slice
-      const spaxx = latestHoldings.find(h => h.asset_class === 'Cash');
-      if (spaxx && spaxx.current_value > 0) {
-        const acct = accountInfo.get(spaxx.account_id);
-        data.push({
-          name: `${acct?.institution || 'Cash'} — Emergency Fund (${spaxx.ticker})`,
-          value: Math.round(spaxx.current_value),
-        });
-      }
-      return data.sort((a, b) => b.value - a.value);
-    }
+    if (view === 'all') return [];
     return accountsInView
       .map(a => ({ name: `${a.account.institution} — ${a.account.account_name}`, value: Math.round(a.total) }))
       .filter(d => d.value > 0);
-  }, [view, cashAccounts, latestHoldings, accountInfo, accountsInView]);
+  }, [view, accountsInView]);
 
   // Position concentration warning (>30% in single name in any individual account)
   const concentrationWarnings = useMemo(() => {
@@ -220,8 +174,8 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
           </CardContent>
         </Card>
         {/* Bucket tiles */}
-        {(['retirement', 'brokerage', 'cash'] as ViewKey[]).map(key => {
-          const total = bucketTotals[key as 'retirement' | 'brokerage' | 'cash'];
+        {(['retirement', 'brokerage'] as ViewKey[]).map(key => {
+          const total = bucketTotals[key as 'retirement' | 'brokerage'];
           const pct = grandTotal > 0 ? (total / grandTotal) * 100 : 0;
           const active = view === key;
           return (
@@ -259,15 +213,14 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
         <Tab label="All Invested" value="all" />
         <Tab label="Retirement" value="retirement" />
         <Tab label="Non-Retirement" value="brokerage" />
-        <Tab label="Cash & Emergency" value="cash" />
       </Tabs>
 
-      {/* Allocation pie */}
+      {/* Allocation pie (retirement/non-retirement only) */}
       {allocationData.length > 0 && (
         <Card sx={{ '&:hover': { transform: 'none' } }}>
           <CardContent>
             <Typography variant="h6" gutterBottom>
-              {view === 'all' ? 'Asset Class Breakdown (All Invested)' : `${VIEW_LABEL[view]} Allocation`}
+              {VIEW_LABEL[view]} Allocation
             </Typography>
             <Box sx={{ height: 300 }}>
               <ResponsiveContainer>
@@ -320,7 +273,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
       )}
 
       {/* Account-by-account holdings */}
-      {view !== 'cash' && accountsInView.map(({ account, holdings: hs, total }) => (
+      {accountsInView.map(({ account, holdings: hs, total }) => (
         <Card key={account.id} sx={{ '&:hover': { transform: 'none' } }}>
           <CardContent>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
@@ -383,43 +336,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
         </Card>
       ))}
 
-      {/* Cash view: depository accounts + SPAXX */}
-      {view === 'cash' && (
-        <Card sx={{ '&:hover': { transform: 'none' } }}>
-          <CardContent>
-            <Typography variant="h6" gutterBottom>Cash & Emergency Fund</Typography>
-            <Stack spacing={1}>
-              {cashAccounts.map(a => (
-                <Box key={a.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 1.5, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)' }}>
-                  <Box>
-                    <Typography variant="body2" fontWeight={600}>{a.account_name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {a.institution} · <span style={{ textTransform: 'capitalize' }}>{a.account_subtype}</span>
-                    </Typography>
-                  </Box>
-                  <Typography variant="body1" fontWeight={700} color="#4CAF50">{formatCurrency(a.current_balance)}</Typography>
-                </Box>
-              ))}
-              {latestHoldings.filter(h => h.asset_class === 'Cash').map(h => {
-                const acct = accountInfo.get(h.account_id);
-                return (
-                  <Box key={h.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 1.5, borderRadius: 2, bgcolor: 'rgba(76,175,80,0.04)', border: '1px solid rgba(76,175,80,0.15)' }}>
-                    <Box>
-                      <Typography variant="body2" fontWeight={600}>
-                        {h.ticker} — {h.description || 'Money Market'}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {acct?.institution} · {acct?.account_name}
-                      </Typography>
-                    </Box>
-                    <Typography variant="body1" fontWeight={700} color="#4CAF50">{formatCurrency(h.current_value)}</Typography>
-                  </Box>
-                );
-              })}
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
+
 
       {/* Recent buys / sells / dividends — same source for all views */}
       <RecentTradesCard activity={investmentActivity} />
