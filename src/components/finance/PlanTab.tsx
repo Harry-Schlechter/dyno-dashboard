@@ -20,17 +20,16 @@ import { etNow } from '../../lib/et';
 const TAKE_HOME = expectedMonthlyIncome(); // $8,685/mo post-raise 2026-09
 const ROTH_TARGET = 583;                   // Roth IRA ($7k/yr ÷ 12)
 const WROS_TARGET = 3000;                  // Joint brokerage / house fund (raised +$500 w/ the 2026-09 raise)
-const CONTRIB_401K = 770;                  // pre-tax, auto-deducted from gross (NOT from take-home)
-const EMPLOYER_MATCH_401K = 385;
+const CONTRIB_401K = 825;                  // pre-tax, auto-deducted from gross (NOT from take-home); confirmed from contributions table
+const EMPLOYER_MATCH_401K = 412;
 const CONTRIB_HSA = 358;                   // pre-tax, auto-deducted from gross
 const SPEND_FLOOR = TAKE_HOME - ROTH_TARGET - WROS_TARGET; // = 8685 - 583 - 3000 = 5102
 
 const WROS_ACCT = 'c81b3a51-e41f-4dc5-80dd-4a66143df20b';
 const ROTH_ACCT = '7b001b47-3cf9-4cdb-93cf-e4623e18da3f';
 
-// Retirement/WROS starting balances — fallbacks only; the component prefers
-// LIVE account balances (see liveBalances below) so progress reflects reality.
-const RETIREMENT_BALANCES = { fourOhOneK: 22578, roth: 7133, hsa: 2738 };
+// Retirement/WROS starting balances — fallbacks only; live accounts take precedence.
+const RETIREMENT_BALANCES = { fourOhOneK: 24792, roth: 7024, hsa: 2834 };
 
 
 

@@ -18,15 +18,17 @@ interface Props {
   investmentActivity: InvestmentActivity[];
 }
 
-type ViewKey = 'retirement' | 'brokerage' | 'cash';
+type ViewKey = 'all' | 'retirement' | 'brokerage' | 'cash';
 
 const VIEW_LABEL: Record<ViewKey, string> = {
+  all: 'All Invested',
   retirement: 'Retirement',
-  brokerage: 'Brokerage',
+  brokerage: 'Non-Retirement',
   cash: 'Cash',
 };
 
 const VIEW_ICON: Record<ViewKey, React.ReactNode> = {
+  all: <ShowChart sx={{ fontSize: 18 }} />,
   retirement: <ShowChart sx={{ fontSize: 18 }} />,
   brokerage: <AccountBalance sx={{ fontSize: 18 }} />,
   cash: <Savings sx={{ fontSize: 18 }} />,
@@ -68,7 +70,7 @@ const latestHoldingsPerTicker = (holdings: InvestmentHolding[]): InvestmentHoldi
 };
 
 const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActivity }) => {
-  const [view, setView] = useState<ViewKey>('retirement');
+  const [view, setView] = useState<ViewKey>('all');
 
   // Map account_id -> bucket and account info
   const accountInfo = useMemo(() => {
@@ -83,7 +85,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
 
   // Group holdings by bucket (using override-aware bucket map)
   const holdingsByBucket = useMemo(() => {
-    const map: Record<ViewKey, InvestmentHolding[]> = { retirement: [], brokerage: [], cash: [] };
+    const map: Record<Exclude<ViewKey, 'all'>, InvestmentHolding[]> = { retirement: [], brokerage: [], cash: [] };
     for (const h of latestHoldings) {
       const acct = accountInfo.get(h.account_id);
       if (!acct) continue;
@@ -122,9 +124,11 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
   const accountsInView = useMemo(() => {
     if (view === 'cash') return [];
     const byAccount = new Map<string, InvestmentHolding[]>();
-    const list = view === 'brokerage'
-      ? holdingsByBucket.brokerage.filter(h => h.asset_class !== 'Cash')
-      : holdingsByBucket[view];
+    const list = view === 'all'
+      ? [...holdingsByBucket.retirement, ...holdingsByBucket.brokerage.filter(h => h.asset_class !== 'Cash')]
+      : view === 'brokerage'
+        ? holdingsByBucket.brokerage.filter(h => h.asset_class !== 'Cash')
+        : holdingsByBucket[view];
     for (const h of list) {
       if (!byAccount.has(h.account_id)) byAccount.set(h.account_id, []);
       byAccount.get(h.account_id)!.push(h);
@@ -136,8 +140,21 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
     })).sort((a, b) => b.total - a.total);
   }, [view, holdingsByBucket, accountInfo]);
 
-  // Allocation pie data — by account name within active view
+  // Allocation pie data — by asset class for 'all', by account name otherwise
   const allocationData = useMemo(() => {
+    if (view === 'all') {
+      const byClass = new Map<string, number>();
+      for (const { holdings: hs } of accountsInView) {
+        for (const h of hs) {
+          const cls = h.asset_class || 'Other';
+          byClass.set(cls, (byClass.get(cls) || 0) + (h.current_value || 0));
+        }
+      }
+      return [...byClass.entries()]
+        .map(([name, value]) => ({ name, value: Math.round(value) }))
+        .filter(d => d.value > 0)
+        .sort((a, b) => b.value - a.value);
+    }
     if (view === 'cash') {
       const data: { name: string; value: number }[] = [];
       for (const a of cashAccounts) {
@@ -176,10 +193,35 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
 
   return (
     <Stack spacing={2.5}>
-      {/* Bucket summary tiles */}
+      {/* Summary tiles: All Invested hero + 3 bucket tiles */}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+        {/* All Invested */}
+        <Card
+          onClick={() => setView('all')}
+          sx={{
+            flex: 1.5,
+            cursor: 'pointer',
+            borderColor: view === 'all' ? '#5B8DEF' : undefined,
+            borderWidth: view === 'all' ? 2 : 1,
+            borderStyle: 'solid',
+            bgcolor: view === 'all' ? 'rgba(91,141,239,0.06)' : undefined,
+            transition: 'border-color 0.2s, background-color 0.2s',
+          }}
+        >
+          <CardContent>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+              <ShowChart sx={{ fontSize: 18 }} />
+              <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1 }}>All Invested</Typography>
+            </Box>
+            <Typography variant="h4" fontWeight={700} color="#5B8DEF">
+              {formatCurrency(bucketTotals.retirement + bucketTotals.brokerage)}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">retirement + non-retirement</Typography>
+          </CardContent>
+        </Card>
+        {/* Bucket tiles */}
         {(['retirement', 'brokerage', 'cash'] as ViewKey[]).map(key => {
-          const total = bucketTotals[key];
+          const total = bucketTotals[key as 'retirement' | 'brokerage' | 'cash'];
           const pct = grandTotal > 0 ? (total / grandTotal) * 100 : 0;
           const active = view === key;
           return (
@@ -214,8 +256,9 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
       </Stack>
 
       <Tabs value={view} onChange={(_, v) => setView(v)} sx={{ borderBottom: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+        <Tab label="All Invested" value="all" />
         <Tab label="Retirement" value="retirement" />
-        <Tab label="Brokerage" value="brokerage" />
+        <Tab label="Non-Retirement" value="brokerage" />
         <Tab label="Cash & Emergency" value="cash" />
       </Tabs>
 
@@ -224,7 +267,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
         <Card sx={{ '&:hover': { transform: 'none' } }}>
           <CardContent>
             <Typography variant="h6" gutterBottom>
-              {VIEW_LABEL[view]} Allocation
+              {view === 'all' ? 'Asset Class Breakdown (All Invested)' : `${VIEW_LABEL[view]} Allocation`}
             </Typography>
             <Box sx={{ height: 300 }}>
               <ResponsiveContainer>

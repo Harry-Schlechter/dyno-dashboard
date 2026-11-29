@@ -131,8 +131,10 @@ const RewardsTab: React.FC<Props> = ({ transactions }) => {
 
   return (
     <Box>
-      <Alert severity="info" sx={{ mb: 3 }}>
-        Point balances and card metadata are captured by hand (last refreshed 2026-09-22), not synced live — Supabase has no schema for reward points. Category earn-rate comparisons use the last 12 months of real spend.
+      <Alert severity="warning" sx={{ mb: 3 }}>
+        Point balances were last updated 2026-09-22 — roughly 2 months stale. To refresh:
+        Chase UR balance (combined across Sapphire Preferred + Freedom Unlimited) · Amex MR balance · Citi ThankYou balance · Capital One miles balance.
+        Tell Dyno the current numbers and the POINT_BALANCES constant will be updated.
       </Alert>
 
       {/* ═══════════════ SUMMARY STRIP ═══════════════ */}
