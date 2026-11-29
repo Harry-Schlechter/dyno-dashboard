@@ -68,7 +68,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 const FinancesPage: React.FC = () => {
   const { accounts, transactions, holdings, netWorth, monthlySpending, investmentActivity, loading, error, updateTransactionCategory, refetch } = useFinances();
-  const [tab, setTab] = useState(5); // 5 = Spending (listed first)
+  const [tab, setTab] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [dateRange, setDateRange] = useState<DateRange>(() => computeRange('this_month'));
@@ -256,15 +256,12 @@ const FinancesPage: React.FC = () => {
       </Box>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
-        <Tab value={5} label="Spending" />
         <Tab value={0} label="Overview" />
         <Tab value={1} label="Investments" />
         <Tab value={2} label="Transactions" />
         <Tab value={3} label="Plan" />
         <Tab value={4} label="Rewards" />
       </Tabs>
-
-      {tab === 5 && <SpendingTab />}
 
       {/* ═══════════════ OVERVIEW ═══════════════ */}
       {tab === 0 && (
@@ -286,24 +283,12 @@ const FinancesPage: React.FC = () => {
                     </Typography>
                   </Box>
                 )}
-                <Stack direction="row" justifyContent="center" spacing={3} sx={{ mt: 2 }}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Assets</Typography>
-                    <Typography variant="body1" fontWeight={600} color="success.main">{currentNetWorth ? formatCurrency(currentNetWorth.total_assets) : '--'}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Liabilities</Typography>
-                    <Typography variant="body1" fontWeight={600} color="error.main">{currentNetWorth ? formatCurrency(Math.abs(currentNetWorth.total_liabilities)) : '--'}</Typography>
-                  </Box>
-                </Stack>
-
                 <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                   <Stack spacing={0.5}>
                     {[
-                      { label: '401(k)',     value: netWorthBreakdown.fourOhOneK, color: '#764ba2' },
-                      { label: 'Roth',       value: netWorthBreakdown.roth,       color: '#90CAF9' },
-                      { label: 'Brokerage',  value: netWorthBreakdown.brokerage,  color: '#FF9800' },
-                      { label: 'Cash + MMF', value: netWorthBreakdown.cash,       color: '#4CAF50' },
+                      { label: 'Retirement + HSA', value: netWorthBreakdown.retirement, color: '#764ba2' },
+                      { label: 'Brokerage',         value: netWorthBreakdown.brokerage,  color: '#FF9800' },
+                      { label: 'Cash + MMF',         value: netWorthBreakdown.cash,       color: '#4CAF50' },
                     ].map(row => (
                       <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -327,23 +312,16 @@ const FinancesPage: React.FC = () => {
                 <ResponsiveContainer width="100%" height={300}>
                   <ComposedChart data={netWorthChart}>
                     <defs>
-                      <linearGradient id="assetGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4CAF50" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#4CAF50" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="liabGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#F44336" stopOpacity={0.15} />
-                        <stop offset="95%" stopColor="#F44336" stopOpacity={0} />
+                      <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#5B8DEF" stopOpacity={0.15} />
+                        <stop offset="95%" stopColor="#5B8DEF" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="month" stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: "#8b96a5", fontSize: 11 }} />
                     <YAxis stroke="rgba(255,255,255,0.12)" tickLine={false} tick={{ fill: "#8b96a5", fontSize: 11 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Legend wrapperStyle={{ fontSize: 12, color: '#8b96a5' }} />
-                    <Area type="monotone" dataKey="assets" name="Assets" stroke="#4CAF50" fill="url(#assetGrad)" strokeWidth={1.5} />
-                    <Area type="monotone" dataKey="liabilities" name="Liabilities" stroke="#F44336" fill="url(#liabGrad)" strokeWidth={1.5} />
-                    <Line type="monotone" dataKey="netWorth" name="Net Worth" stroke="#5B8DEF" strokeWidth={2.5} dot={{ r: 3, fill: '#5B8DEF' }} />
+                    <Area type="monotone" dataKey="netWorth" name="Net Worth" stroke="#5B8DEF" fill="url(#nwGrad)" strokeWidth={2.5} dot={{ r: 3, fill: '#5B8DEF' }} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -402,14 +380,9 @@ const FinancesPage: React.FC = () => {
             <SubscriptionsCard transactions={transactions} />
           </Grid>
 
-          {/* Category trends */}
+          {/* Monthly spending (everyday vs one-offs) */}
           <Grid size={{ xs: 12 }}>
-            <CategoryTrendsCard
-              transactions={transactions}
-              startDate={dateRange.start}
-              endDate={dateRange.end}
-              rangeLabel={rangeLabel}
-            />
+            <SpendingTab hideTransactions />
           </Grid>
 
           {/* Accounts grouped by type */}
@@ -535,7 +508,12 @@ const FinancesPage: React.FC = () => {
                             {t.tags && t.tags.length > 0 && (
                               <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
                                 {t.tags.map(tag => (
-                                  <Chip key={tag} label={tag} size="small" variant="outlined" sx={{ height: 18, fontSize: '0.6rem', opacity: 0.6 }} />
+                                  <Chip key={tag} label={tag === 'one_off' ? '✦ one-off' : tag} size="small"
+                                    sx={{ height: 18, fontSize: '0.6rem',
+                                      ...(tag === 'one_off'
+                                        ? { bgcolor: 'rgba(255,152,0,0.15)', color: '#FF9800', border: '1px solid rgba(255,152,0,0.4)' }
+                                        : { opacity: 0.6 })
+                                    }} />
                                 ))}
                               </Stack>
                             )}

@@ -22,9 +22,9 @@ const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
 const BUCKETS: Bucket[] = ['everyday', 'oneoff', 'travel'];
 const fmt0 = (n: number) => formatCurrency(Math.round(n)).replace('.00', '');
 
-interface Props { refreshKey?: number }
+interface Props { refreshKey?: number; hideTransactions?: boolean }
 
-const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
+const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false }) => {
   const today = useMemo(() => new Date(), []);
   const months = useMemo(() => lastMonths(today, MONTHS_SHOWN + 1), [today]);
   const currentMonth = months[months.length - 1];
@@ -178,21 +178,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
   return (
     <Grid container spacing={2.5}>
       {/* ── headline numbers ── */}
-      <Grid size={{ xs: 6, md: 3 }}>
-        <Stat
-          label="Baseline / mo"
-          value={fmt0(baseline)}
-          sub={trend == null ? 'median everyday, last 6 mo' : (
-            <span style={{ color: trend <= 0 ? '#4CAF50' : '#F44336' }}>
-              {trend <= 0 ? '▼' : '▲'} {fmt0(Math.abs(trend))}/mo vs prior 3 mo
-            </span>
-          )}
-        />
-      </Grid>
-      <Grid size={{ xs: 6, md: 3 }}>
-        <Stat label="All-in avg / mo" value={fmt0(allInAvg)} sub={`incl. ${fmt0(lumpyAvg)}/mo one-offs + travel`} />
-      </Grid>
-      <Grid size={{ xs: 6, md: 3 }}>
+      <Grid size={{ xs: 6, md: 6 }}>
         <Stat
           label={`${formatMonth(`${currentMonth}-01`)} so far`}
           value={fmt0(cur?.total || 0)}
@@ -367,7 +353,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
         </Card>
       </Grid>
 
-      <Grid size={{ xs: 12, md: 8 }}>
+      {!hideTransactions && <Grid size={{ xs: 12, md: 8 }}>
         <Card sx={{ height: '100%', '&:hover': { transform: 'none' } }}>
           <CardContent>
             <Typography variant="h6" fontWeight={600} sx={{ mb: 1 }}>
@@ -412,7 +398,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0 }) => {
             </TableContainer>
           </CardContent>
         </Card>
-      </Grid>
+      </Grid>}
 
       {/* ── budget vs actuals ── */}
       {Object.keys(budgetTargets).length > 0 && (() => {

@@ -83,10 +83,17 @@ export interface AccountLike {
   account_name: string;
   account_type: string;
   account_subtype: string;
+  institution?: string;
 }
+
+// HSA accounts: Schwab HSA brokerage + HealthEquity cash balance both go to retirement.
+const isHSA = (acct: AccountLike): boolean =>
+  acct.account_name.toLowerCase().includes('hsa') ||
+  (acct.institution || '').toLowerCase().includes('healthequity');
 
 export const bucketForAccount = (acct: AccountLike): FinanceBucket => {
   if (BROKERAGE_OVERRIDE_NAMES.has(acct.account_name)) return 'brokerage';
+  if (isHSA(acct)) return 'retirement';
   if (acct.account_type === 'retirement') return 'retirement';
   if (acct.account_type === 'brokerage') return 'brokerage';
   if (acct.account_type === 'credit') return 'credit';
@@ -132,8 +139,7 @@ export interface HoldingLike {
 }
 
 export interface NetWorthBreakdown {
-  fourOhOneK: number;     // 401(k)
-  roth: number;           // Roth IRA + Crypto Roth
+  retirement: number;     // 401(k) + Roth IRA + HSA (all tax-advantaged accounts)
   brokerage: number;      // taxable brokerage MINUS cash-equivalent positions (SPAXX etc.)
   cash: number;           // depository + cash-equivalent positions held inside brokerage
 }
@@ -148,7 +154,7 @@ export const computeNetWorthBreakdown = (
   accounts: AccountWithBalance[],
   holdings: HoldingLike[],
 ): NetWorthBreakdown => {
-  const result: NetWorthBreakdown = { fourOhOneK: 0, roth: 0, brokerage: 0, cash: 0 };
+  const result: NetWorthBreakdown = { retirement: 0, brokerage: 0, cash: 0 };
 
   // Pick latest snapshot per account, then identify cash-equivalent positions
   // within that snapshot only. This keeps stale ghost positions from inflating
@@ -175,9 +181,7 @@ export const computeNetWorthBreakdown = (
     const cashInside = cashByAccount.get(a.id) || 0;
 
     if (bucket === 'retirement') {
-      const subtype = (a.account_subtype || '').toLowerCase();
-      if (subtype.includes('roth')) result.roth += balance;
-      else result.fourOhOneK += balance;
+      result.retirement += balance;
     } else if (bucket === 'brokerage') {
       // Peel cash-equivalent positions out of the brokerage figure.
       const equityPortion = Math.max(0, balance - cashInside);

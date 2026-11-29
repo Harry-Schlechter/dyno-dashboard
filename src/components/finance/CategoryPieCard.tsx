@@ -127,7 +127,7 @@ const CategoryPieCard: React.FC<Props> = ({ transactions, startDate, endDate, ra
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                         <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
-                        <Typography variant="body2" sx={{ textTransform: 'capitalize' }} noWrap>
+                        <Typography variant="body2" sx={{ textTransform: 'capitalize', color: 'rgba(255,255,255,0.87)' }} noWrap>
                           {c.category.replace(/_/g, ' ')}
                         </Typography>
                       </Box>
