@@ -2,16 +2,16 @@ import React, { useMemo } from 'react';
 import { Card, CardContent, Typography, Box, Stack, Tooltip } from '@mui/material';
 import { TrendingUp, TrendingDown, InfoOutlined } from '@mui/icons-material';
 import { format, startOfMonth, endOfMonth, subMonths, startOfWeek } from 'date-fns';
-import { useFinances } from '../../hooks/useFinances';
+import { useFinances, FinancialAccount, InvestmentHolding } from '../../hooks/useFinances';
 import { useFinanceProjection } from '../../hooks/useFinanceProjection';
-import { savedLastMonth, expectedMonthlyIncome, isRealSpend, filterTransactionsByRange } from '../../lib/finance';
+import { savedLastMonth, expectedMonthlyIncome, isRealSpend, filterTransactionsByRange, computeNetWorthBreakdown } from '../../lib/finance';
 import { formatCurrency } from '../../lib/formatters';
 
 import { etNow } from '../../lib/et';
 const fmt = (d: Date) => format(d, 'yyyy-MM-dd');
 
 const NetWorthWidget: React.FC = () => {
-  const { netWorth, transactions, loading } = useFinances();
+  const { netWorth, transactions, accounts, holdings, loading } = useFinances();
   const { projection } = useFinanceProjection();
 
   const current = netWorth[0] ?? null;
@@ -53,20 +53,7 @@ const NetWorthWidget: React.FC = () => {
               {formatCurrency(current.net_worth)}
             </Typography>
 
-            <Stack direction="row" spacing={3} sx={{ mt: 1.5 }}>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Assets</Typography>
-                <Typography variant="body2" fontWeight={600} color="success.main">
-                  {formatCurrency(current.total_assets)}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Liabilities</Typography>
-                <Typography variant="body2" fontWeight={600} color="error.main">
-                  {formatCurrency(Math.abs(current.total_liabilities))}
-                </Typography>
-              </Box>
-            </Stack>
+            <BucketRow accounts={accounts} holdings={holdings} />
 
             <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               <Stack spacing={1}>
@@ -95,6 +82,25 @@ const NetWorthWidget: React.FC = () => {
         )}
       </CardContent>
     </Card>
+  );
+};
+
+const BucketRow: React.FC<{ accounts: FinancialAccount[]; holdings: InvestmentHolding[] }> = ({ accounts, holdings }) => {
+  const bd = useMemo(() => computeNetWorthBreakdown(accounts as any, holdings as any), [accounts, holdings]);
+  const items = [
+    { label: 'Retirement', value: bd.retirement, color: '#764ba2' },
+    { label: 'Investing', value: bd.brokerage, color: '#5B8DEF' },
+    { label: 'Cash', value: bd.cash, color: '#4CAF50' },
+  ];
+  return (
+    <Stack direction="row" spacing={2} sx={{ mt: 1.5 }} flexWrap="wrap">
+      {items.map(({ label, value, color }) => (
+        <Box key={label}>
+          <Typography variant="caption" color="text.secondary">{label}</Typography>
+          <Typography variant="body2" fontWeight={600} sx={{ color }}>{formatCurrency(value)}</Typography>
+        </Box>
+      ))}
+    </Stack>
   );
 };
 

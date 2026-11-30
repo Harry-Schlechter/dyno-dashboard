@@ -3,7 +3,7 @@ import {
   Card, CardContent, Typography, Box, Stack, Tabs, Tab, Chip,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip,
 } from '@mui/material';
-import { AccountBalance, ShowChart, WarningAmberOutlined } from '@mui/icons-material';
+import { AccountBalance, ShowChart } from '@mui/icons-material';
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
 import { FinancialAccount, InvestmentHolding, InvestmentActivity } from '../../hooks/useFinances';
 import { bucketForAccount, FinanceBucket } from '../../lib/finance';
@@ -130,20 +130,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
       .filter(d => d.value > 0);
   }, [view, accountsInView]);
 
-  // Position concentration warning (>30% in single name in any individual account)
-  const concentrationWarnings = useMemo(() => {
-    const warnings: { account: string; ticker: string; pct: number }[] = [];
-    for (const a of accountsInView) {
-      if (a.total < 1000) continue;
-      for (const h of a.holdings) {
-        const pct = (h.current_value / a.total) * 100;
-        if (pct >= 30 && (h.asset_class !== 'Cash')) {
-          warnings.push({ account: a.account.account_name, ticker: h.ticker || '?', pct });
-        }
-      }
-    }
-    return warnings;
-  }, [accountsInView]);
+
 
   return (
     <Stack spacing={2.5}>
@@ -243,7 +230,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
                     formatter={(v: number) => formatCurrency(v)}
                     contentStyle={{ background: '#0d1117', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8 }}
                   />
-                  <Legend wrapperStyle={{ fontSize: 11, color: '#7d8590' }} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: '#e6edf3' }} />
                 </PieChart>
               </ResponsiveContainer>
             </Box>
@@ -251,26 +238,7 @@ const InvestmentsPanel: React.FC<Props> = ({ accounts, holdings, investmentActiv
         </Card>
       )}
 
-      {/* Concentration warnings (brokerage view especially) */}
-      {concentrationWarnings.length > 0 && (
-        <Card sx={{ '&:hover': { transform: 'none' }, borderColor: 'rgba(255,152,0,0.35)', borderStyle: 'solid', borderWidth: 1 }}>
-          <CardContent>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <WarningAmberOutlined sx={{ color: '#FF9800' }} />
-              <Typography variant="subtitle1" fontWeight={600}>Concentration risk</Typography>
-            </Box>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              {concentrationWarnings.map(w => (
-                <Chip
-                  key={`${w.account}-${w.ticker}`}
-                  label={`${w.ticker} ${w.pct.toFixed(0)}% of ${w.account}`}
-                  sx={{ bgcolor: 'rgba(255,152,0,0.1)', color: '#FF9800', border: '1px solid rgba(255,152,0,0.3)' }}
-                />
-              ))}
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
+
 
       {/* Account-by-account holdings */}
       {accountsInView.map(({ account, holdings: hs, total }) => (

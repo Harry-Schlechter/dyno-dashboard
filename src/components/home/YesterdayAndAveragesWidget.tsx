@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Card, CardContent, Typography, Box, Grid, Divider } from '@mui/material';
 import {
-  Bedtime, FitnessCenter, EggAlt, LocalFireDepartment, AttachMoney, SentimentSatisfied,
+  Bedtime, FitnessCenter, EggAlt, LocalFireDepartment, AttachMoney,
 } from '@mui/icons-material';
 import { format, subDays } from 'date-fns';
 import { useSupabase } from '../../hooks/useSupabase';
@@ -31,7 +31,7 @@ const YesterdayAndAveragesWidget: React.FC = () => {
   const { data: meals } = useSupabase<{ date: string; calories: number | null; protein_g: number | null }>({
     table: 'meals', order: { column: 'date', ascending: false }, limit: 100,
   });
-  const { data: dailyLogs } = useSupabase<{ date: string; mood: number | null }>({
+  /* mood removed */ const { data: dailyLogs } = useSupabase<{ date: string; mood: number | null }>({ enabled: false,
     table: 'daily_logs', order: { column: 'date', ascending: false }, limit: 30,
   });
   const { transactions } = useFinances();
@@ -45,7 +45,6 @@ const YesterdayAndAveragesWidget: React.FC = () => {
   const mealsYesterday = meals.filter(m => m.date === yesterday);
   const calories = mealsYesterday.reduce((s, m) => s + (m.calories ?? 0), 0);
   const protein = mealsYesterday.reduce((s, m) => s + (m.protein_g ?? 0), 0);
-  const dailyLog = dailyLogs.find(d => d.date === yesterday);
   const spend = transactions.filter(t => t.date === yesterday && isRealSpend(t)).reduce((s, t) => s + Math.abs(t.amount), 0);
   const txnCount = transactions.filter(t => t.date === yesterday && isRealSpend(t)).length;
 
@@ -55,7 +54,6 @@ const YesterdayAndAveragesWidget: React.FC = () => {
     { icon: <EggAlt sx={{ fontSize: 16, color: '#5B8DEF' }} />, label: 'Protein', value: mealsYesterday.length === 0 ? '—' : `${Math.round(protein)}g`, faded: mealsYesterday.length === 0 },
     { icon: <LocalFireDepartment sx={{ fontSize: 16, color: '#F44336' }} />, label: 'Calories', value: mealsYesterday.length === 0 ? '—' : `${Math.round(calories)}`, faded: mealsYesterday.length === 0 },
     { icon: <AttachMoney sx={{ fontSize: 16, color: '#4CAF50' }} />, label: 'Spent', value: txnCount === 0 ? '$0' : formatCurrency(spend), faded: txnCount === 0 },
-    { icon: <SentimentSatisfied sx={{ fontSize: 16, color: '#90CAF9' }} />, label: 'Mood', value: dailyLog?.mood != null ? `${dailyLog.mood}/5` : '—', faded: dailyLog?.mood == null },
   ];
 
   // 7-day averages, one per same metric as "Yesterday" — same tile styling below.
@@ -83,7 +81,6 @@ const YesterdayAndAveragesWidget: React.FC = () => {
   const avgSleep = avgSimple(sleep, r => r.hours);
   const avgCalories = avgDailySum(meals, r => r.calories, isCompleteDay);
   const avgProtein = avgDailySum(meals, r => r.protein_g, isCompleteDay);
-  const avgMood = avgSimple(dailyLogs, r => r.mood);
   const workoutsIn7d = workouts.filter(w => w.date >= cur7.start && w.date <= cur7.end).length;
   const spendIn7d = transactions
     .filter(t => t.date >= cur7.start && t.date <= cur7.end && isRealSpend(t))
@@ -95,7 +92,6 @@ const YesterdayAndAveragesWidget: React.FC = () => {
     { icon: <EggAlt sx={{ fontSize: 16, color: '#5B8DEF' }} />, label: 'Protein', value: avgProtein != null ? `${Math.round(avgProtein)}g` : '—', faded: avgProtein == null },
     { icon: <LocalFireDepartment sx={{ fontSize: 16, color: '#F44336' }} />, label: 'Calories', value: avgCalories != null ? Math.round(avgCalories).toLocaleString() : '—', faded: avgCalories == null },
     { icon: <AttachMoney sx={{ fontSize: 16, color: '#4CAF50' }} />, label: 'Spent', value: spendIn7d === 0 ? '$0' : formatCurrency(spendIn7d), faded: spendIn7d === 0 },
-    { icon: <SentimentSatisfied sx={{ fontSize: 16, color: '#90CAF9' }} />, label: 'Mood', value: avgMood != null ? `${avgMood.toFixed(1)}/5` : '—', faded: avgMood == null },
   ];
 
   const ItemGrid: React.FC<{ items: typeof yesterdayItems }> = ({ items }) => (
