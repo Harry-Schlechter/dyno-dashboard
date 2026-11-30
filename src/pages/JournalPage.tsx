@@ -11,7 +11,6 @@ import { useSleep } from '../hooks/useSleep';
 import { formatDateShort, formatDate } from '../lib/formatters';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths } from 'date-fns';
 import LoadingSkeleton from '../components/common/LoadingSkeleton';
-import AgentVoiceCard from '../components/common/AgentVoiceCard';
 import InsightsFeed from '../components/home/InsightsFeed';
 import ActivityHeatmap, { HeatmapEntry } from '../components/common/ActivityHeatmap';
 import ErrorMessage from '../components/common/ErrorMessage';
@@ -158,10 +157,7 @@ const JournalPage: React.FC = () => {
 
       <CollapsibleSection title="Your coach & mood insights">
         <Grid container spacing={{ xs: 2, sm: 2.5, md: 3 }}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <AgentVoiceCard agentId="mental-health" />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid size={{ xs: 12 }}>
             <InsightsFeed
               agentId="mental-health"
               limit={5}

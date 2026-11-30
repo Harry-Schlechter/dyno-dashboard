@@ -17,7 +17,6 @@ import LoadingSkeleton from '../components/common/LoadingSkeleton';
 import ErrorMessage from '../components/common/ErrorMessage';
 import OnPaceCard from '../components/finance/OnPaceCard';
 import DateRangeFilter, { DateRange, computeRange } from '../components/finance/DateRangeFilter';
-import AgentVoiceCard from '../components/common/AgentVoiceCard';
 import InsightsFeed from '../components/home/InsightsFeed';
 import CollapsibleSection from '../components/common/CollapsibleSection';
 import CategoryPieCard from '../components/finance/CategoryPieCard';
@@ -31,7 +30,7 @@ import SpendingTab from '../components/finance/SpendingTab';
 import { computeNetWorthBreakdown, computeNetWorthTotal } from '../lib/finance';
 
 import { etToday } from '../lib/et';
-const CATEGORIES = ['Food & Dining', 'Groceries', 'Shopping', 'Transportation', 'Entertainment', 'Bills & Utilities', 'Health & Medical', 'Travel', 'Subscriptions', 'Personal', 'Gifts', 'Education', 'Income', 'Transfer', 'Credit Card Payment', 'Investment', 'Other'];
+const CATEGORIES = ['groceries', 'dining', 'transport', 'fitness', 'entertainment', 'shopping', 'health', 'travel', 'technology', 'utilities', 'income', 'transfer', 'subscriptions', 'misc'];
 const CHART_COLORS = ['#5B8DEF', '#764ba2', '#4CAF50', '#FF9800', '#F44336', '#90CAF9', '#FFB74D', '#81C784', '#E57373', '#64B5F6', '#CE93D8', '#A5D6A7'];
 
 const ACCOUNT_TYPE_ORDER = ['credit', 'checking', 'savings', 'brokerage', 'retirement', 'other'];

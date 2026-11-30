@@ -14,7 +14,6 @@ import {
   bedtimeMinutes, waketimeMinutes, midpointMinutes, circularStd, circularMean, SleepRow,
 } from '../lib/metricResolver';
 import LoadingSkeleton from '../components/common/LoadingSkeleton';
-import AgentVoiceCard from '../components/common/AgentVoiceCard';
 import InsightsFeed from '../components/home/InsightsFeed';
 import CollapsibleSection from '../components/common/CollapsibleSection';
 import ActivityHeatmap, { HeatmapEntry } from '../components/common/ActivityHeatmap';
@@ -195,10 +194,7 @@ const SleepPage: React.FC = () => {
 
       <CollapsibleSection title="Your coach & sleep insights">
         <Grid container spacing={2.5}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <AgentVoiceCard agentId="mental-health" />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid size={{ xs: 12 }}>
             <InsightsFeed
               agentId="mental-health"
               limit={5}

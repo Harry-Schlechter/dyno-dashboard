@@ -2,8 +2,9 @@ import React from 'react';
 import { Card, CardContent, Typography, Box, Chip, Tooltip, LinearProgress } from '@mui/material';
 import { TrendingUp, TrendingDown } from '@mui/icons-material';
 import { LineChart, Line, ResponsiveContainer, YAxis } from 'recharts';
-import { isToday, differenceInCalendarDays, parseISO } from 'date-fns';
+import { isToday, differenceInCalendarDays, parseISO, format } from 'date-fns';
 import { useRecovery } from '../../hooks/useRecovery';
+import { useSupabase } from '../../hooks/useSupabase';
 
 import { etNow } from '../../lib/et';
 // Whoop-style recovery ring: a single 0-100 score with band color, the top
@@ -36,6 +37,11 @@ const Ring: React.FC<{ score: number; color: string }> = ({ score, color }) => {
 
 const RecoveryRing: React.FC = () => {
   const { latest, trend, color, loading } = useRecovery('30d');
+  const todayStr = format(etNow(), 'yyyy-MM-dd');
+  const { data: vitalRows } = useSupabase<{ date: string; steps: number | null; distance_km: number | null; calories_active: number | null; hrv_rmssd: number | null }>({ table: 'daily_vitals', filters: { date: todayStr }, limit: 1 });
+  const { data: logRows } = useSupabase<{ date: string; weight_lbs: number | null }>({ table: 'daily_logs', order: { column: 'date', ascending: false }, limit: 7 });
+  const vitals = vitalRows[0] ?? null;
+  const recentWeight = logRows.find(r => r.weight_lbs != null)?.weight_lbs ?? null;
 
   if (loading) return null;
   if (!latest || latest.score == null) {
@@ -128,6 +134,20 @@ const RecoveryRing: React.FC = () => {
             ))}
           </Box>
         )}
+        <Box sx={{ mt: 1.5, pt: 1.5, borderTop: '1px solid rgba(255,255,255,0.06)', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
+          {[
+            { label: 'HRV', value: latest.hrv_rmssd != null ? `${Math.round(latest.hrv_rmssd)}ms` : vitals?.hrv_rmssd != null ? `${Math.round(vitals.hrv_rmssd)}ms` : '—' },
+            { label: 'Steps', value: vitals?.steps != null ? vitals.steps.toLocaleString() : '—' },
+            { label: 'Distance', value: vitals?.distance_km != null ? `${vitals.distance_km.toFixed(1)}km` : '—' },
+            { label: 'Cal burned', value: vitals?.calories_active != null ? vitals.calories_active.toLocaleString() : '—' },
+            { label: 'Weight', value: recentWeight != null ? `${recentWeight}lb` : '—' },
+          ].map(({ label, value }) => (
+            <Box key={label}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6rem', letterSpacing: 0.5, textTransform: 'uppercase', display: 'block' }}>{label}</Typography>
+              <Typography variant="caption" fontWeight={600}>{value}</Typography>
+            </Box>
+          ))}
+        </Box>
       </CardContent>
     </Card>
   );

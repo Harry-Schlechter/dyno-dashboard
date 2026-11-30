@@ -12,7 +12,6 @@ import { useSupabase } from '../hooks/useSupabase';
 import AskSpecialistButton from '../components/chat/AskSpecialistButton';
 import { formatDateShort } from '../lib/formatters';
 import LoadingSkeleton from '../components/common/LoadingSkeleton';
-import AgentVoiceCard from '../components/common/AgentVoiceCard';
 import InsightsFeed from '../components/home/InsightsFeed';
 import CollapsibleSection from '../components/common/CollapsibleSection';
 import ActivityHeatmap, { HeatmapEntry } from '../components/common/ActivityHeatmap';
@@ -162,10 +161,7 @@ const NutritionPage: React.FC = () => {
 
       <CollapsibleSection title="Your nutritionist & insights">
         <Grid container spacing={2.5}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <AgentVoiceCard agentId="nutritionist" />
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid size={{ xs: 12 }}>
             <InsightsFeed
               agentId="nutritionist"
               limit={5}

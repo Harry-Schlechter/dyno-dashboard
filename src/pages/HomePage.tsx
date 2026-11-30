@@ -4,9 +4,7 @@ import { format } from 'date-fns';
 import NetWorthWidget from '../components/home/NetWorthWidget';
 import YesterdayAndAveragesWidget from '../components/home/YesterdayAndAveragesWidget';
 import InsightsFeed from '../components/home/InsightsFeed';
-import PersonaActivityStrip from '../components/home/PersonaActivityStrip';
 import RecoveryRing from '../components/home/RecoveryRing';
-import TodayPanel from '../components/home/TodayPanel';
 import BriefingCard from '../components/home/BriefingCard';
 import StreakBadges from '../components/home/StreakBadges';
 import AddTaskWidget from '../components/home/AddTaskWidget';
@@ -17,7 +15,7 @@ const getGreeting = (): string => {
   if (hour >= 4 && hour < 12) return 'Good morning';
   if (hour >= 12 && hour < 18) return 'Good afternoon';
   if (hour >= 18 && hour < 22) return 'Good evening';
-  return 'Good night';
+  return 'Hey';
 };
 
 const HomePage: React.FC = () => {
@@ -62,23 +60,8 @@ const HomePage: React.FC = () => {
         <Grid size={{ xs: 12 }}>
           <AddTaskWidget />
         </Grid>
-        <Grid size={{ xs: 12, lg: 8 }}>
-          <Box sx={{ mb: 3 }}>
-            <TodayPanel />
-          </Box>
-        </Grid>
-
-        <Grid size={{ xs: 12, lg: 4 }}>
-          <Box sx={{ position: { lg: 'sticky' }, top: { lg: 16 } }}>
-            <InsightsFeed limit={8} />
-          </Box>
-        </Grid>
-
         <Grid size={{ xs: 12 }}>
-          <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1.5, display: 'block', mb: 1, mt: 2 }}>
-            Today's agents
-          </Typography>
-          <PersonaActivityStrip />
+          <InsightsFeed limit={8} />
         </Grid>
       </Grid>
     </Box>

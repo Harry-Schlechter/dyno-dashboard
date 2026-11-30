@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  Box, Typography, Grid, Card, CardContent, Stack, Chip, TextField, InputAdornment, LinearProgress,
+  Box, Typography, Grid, Card, CardContent, Stack, Chip, Checkbox, TextField, InputAdornment, LinearProgress,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine, Cell } from 'recharts';
@@ -48,7 +48,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
   const [selected, setSelected] = useState<string>(currentMonth);
   const [bucketFilter, setBucketFilter] = useState<Bucket[]>(['everyday', 'oneoff', 'travel']);
   const [catFilter, setCatFilter] = useState<string | null>(null);
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const [reimbursedIds, setReimbursedIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -161,8 +161,13 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
     monthTxs.filter(t => bucketFilter.includes(t.bucket)).forEach(t => m.set(t.category, (m.get(t.category) || 0) + t.amount));
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [monthTxs, bucketFilter]);
-  const shownTxs = monthTxs.filter(t => bucketFilter.includes(t.bucket) && (!catFilter || t.category === catFilter) && (!reviewOnly || t.review));
-  const reviewCount = spend.filter(t => t.review && t.date >= `${completeMonths[Math.max(0, completeMonths.length - 3)]}-01`).length;
+  const shownTxs = monthTxs.filter(t => bucketFilter.includes(t.bucket) && (!catFilter || t.category === catFilter));
+
+  const markReimbursed = useCallback(async (id: string) => {
+    setReimbursedIds(prev => new Set([...prev, id]));
+    setReimbursementTxns(prev => prev.filter(t => t.id !== id));
+    await supabase.from('financial_transactions').update({ reimbursed: true }).eq('id', id).eq('user_id', USER_ID);
+  }, []);
 
 
 
@@ -184,9 +189,9 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
       {/* ── headline numbers ── */}
       <Grid size={{ xs: 6, md: 6 }}>
         <Stat
-          label={`${formatMonth(`${currentMonth}-01`)} so far`}
+          label={formatMonth(`${currentMonth}-01`)}
           value={fmt0(cur?.total || 0)}
-          sub={`everyday ${fmt0(cur?.everyday || 0)} · pacing ${fmt0(everydayPace)}`}
+          sub={`${fmt0(cur?.everyday || 0)} everyday · pacing ${fmt0(everydayPace)}`}
         />
       </Grid>
       <Grid size={{ xs: 6, md: 3 }}>
@@ -260,9 +265,12 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
               ⚠️ Awaiting reimbursement — {fmt0(reimbursementTxns.reduce((s, t) => s + t.owed, 0))} total
             </Typography>
             <Stack spacing={0.5}>
-              {reimbursementTxns.map(t => (
+              {reimbursementTxns.filter(t => !reimbursedIds.has(t.id)).map(t => (
                 <Box key={t.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Typography variant="caption" color="rgba(255,255,255,0.65)">{t.merchant}</Typography>
+                  <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Checkbox size="small" sx={{ p: 0.25, color: '#FF9800', '&.Mui-checked': { color: '#FF9800' } }} onChange={() => markReimbursed(t.id)} />
+                    <Typography variant="caption" color="rgba(255,255,255,0.65)">{t.merchant}</Typography>
+                  </Stack>
                   <Stack direction="row" spacing={1} alignItems="center">
                     <Typography variant="caption" color="text.secondary">{t.date}</Typography>
                     <Typography variant="caption" fontWeight={700} color="#FF9800">{fmt0(t.owed)}</Typography>
@@ -285,10 +293,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
                   Money actually out the door (your share after splits). One-offs are flagged by your agent. Card payments, transfers and investing are excluded. Click a bar to see its transactions.
                 </Typography>
               </Box>
-              {reviewCount > 0 && (
-                <Chip size="small" color="warning" variant="outlined" label={`${reviewCount} big charge${reviewCount > 1 ? 's' : ''} to review`}
-                  onClick={() => { setReviewOnly(r => !r); }} clickable sx={{ alignSelf: 'flex-start' }} />
-              )}
+
             </Stack>
             <Box sx={{ height: 320 }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -424,7 +429,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
               <CardContent>
                 <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
                   {formatMonth(`${selected}-01`)} — Budget vs actuals
-                  <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>everyday bucket only</Typography>
+
                 </Typography>
                 <Stack spacing={1.25}>
                   {budgetRows.map(({ cat, actual, tgt }) => {
