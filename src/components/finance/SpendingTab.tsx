@@ -34,7 +34,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [budgetTargets, setBudgetTargets] = useState<Record<string, number>>({});
-  interface ReimbursementTx { id: string; merchant: string; date: string; owed: number; }
+  interface ReimbursementTx { id: string; merchant: string; date: string; owed: number; tags: string[]; }
   const [reimbursementTxns, setReimbursementTxns] = useState<ReimbursementTx[]>([]);
 
   interface RecurringCharge {
@@ -100,6 +100,8 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
           .filter(t => {
             const orig = Math.abs(Number(t.original_amount));
             const amt = Math.abs(Number(t.amount));
+            if (amt < 0.01) return false; // zeroed-out = already settled
+            if ((t.tags || []).includes('reimbursed')) return false;
             return orig > amt + 0.01;
           })
           .map(t => ({
@@ -107,6 +109,7 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
             merchant: t.merchant_name || t.description || 'Unknown',
             date: t.date,
             owed: Math.abs(Number(t.original_amount)) - Math.abs(Number(t.amount)),
+            tags: t.tags || [],
           }));
         setReimbursementTxns(unpaid);
       }
@@ -164,10 +167,12 @@ const SpendingTab: React.FC<Props> = ({ refreshKey = 0, hideTransactions = false
   const shownTxs = monthTxs.filter(t => bucketFilter.includes(t.bucket) && (!catFilter || t.category === catFilter));
 
   const markReimbursed = useCallback(async (id: string) => {
+    const tx = reimbursementTxns.find(t => t.id === id);
+    const newTags = [...(tx?.tags || []), 'reimbursed'];
     setReimbursedIds(prev => new Set([...prev, id]));
     setReimbursementTxns(prev => prev.filter(t => t.id !== id));
-    await supabase.from('financial_transactions').update({ reimbursed: true }).eq('id', id).eq('user_id', USER_ID);
-  }, []);
+    await supabase.from('financial_transactions').update({ tags: newTags }).eq('id', id).eq('user_id', USER_ID);
+  }, [reimbursementTxns]);
 
 
 
