@@ -20,6 +20,7 @@ import PatternsPage from './pages/PatternsPage';
 import SpacesPage from './pages/SpacesPage';
 import VoicePage from './pages/VoicePage';
 import LoginPage from './pages/LoginPage';
+import TvPage from './tv/TvPage';
 import DemoLandingPage from './pages/DemoLandingPage';
 import DemoExtensionPage from './pages/DemoExtensionPage';
 import DemoTelegramPage from './pages/DemoTelegramPage';
@@ -54,6 +55,9 @@ const App: React.FC = () => {
                 </AuthGate>
               } />
             )}
+
+            {/* TV — fullscreen Fire Stick page. Does its own (pairing-based) auth. */}
+            {!IS_DEMO && <Route path="/tv" element={<TvPage />} />}
 
             {/* Everything else — gated unless demo */}
             <Route path="/*" element={
