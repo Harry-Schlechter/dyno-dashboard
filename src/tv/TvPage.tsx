@@ -62,6 +62,11 @@ const TvPage: React.FC = () => {
   </Empty>);
   if (!ready) return shell(<Empty>Loading…</Empty>);
 
+  // Screensaver (Android DreamService) loads /tv?mode=ambient: always the ambient scene.
+  if (new URLSearchParams(window.location.search).get('mode') === 'ambient') {
+    return <Stage><Ambient userId={user.id} onStart={() => {}} showHint={false} /></Stage>;
+  }
+
   switch (state.scene) {
     case 'morning':
       return <Stage><Morning key={JSON.stringify(state.params)} userId={user.id} location={state.config.location} initialStep={Number(state.params.step) || 0} onFinish={() => setScene('ambient')} /></Stage>;

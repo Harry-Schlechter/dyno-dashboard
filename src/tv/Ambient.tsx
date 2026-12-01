@@ -5,7 +5,7 @@ import { useRemote } from './remote';
 import { etDate } from './useTvState';
 
 // Phase-1 ambient: big clock + date + next event. The photo montage (Phase 3) will layer in here.
-const Ambient: React.FC<{ userId: string; onStart: () => void }> = ({ userId, onStart }) => {
+const Ambient: React.FC<{ userId: string; onStart: () => void; showHint?: boolean }> = ({ userId, onStart, showHint = true }) => {
   const [now, setNow] = useState(new Date());
   const [next, setNext] = useState<{ title: string; when: string } | null>(null);
   useRemote(a => { if (a === 'select') onStart(); });
@@ -36,7 +36,7 @@ const Ambient: React.FC<{ userId: string; onStart: () => void }> = ({ userId, on
         <div style={{ fontSize: 220, fontWeight: 200, lineHeight: 1 }}>{parts.replace(' AM', '').replace(' PM', '')}<span style={{ fontSize: 60, color: C.dim }}> {parts.slice(-2)}</span></div>
         <div style={{ fontSize: 48, color: C.dim, marginTop: 12 }}>{date}</div>
         {next && <div style={{ fontSize: 34, color: C.dim, marginTop: 40 }}>Next: <span style={{ color: C.text }}>{next.title}</span> · {next.when}</div>}
-        <div style={{ fontSize: 26, color: '#4a5870', marginTop: 56 }}>Press Select for your morning</div>
+        {showHint && <div style={{ fontSize: 26, color: '#4a5870', marginTop: 56 }}>Press Select for your morning</div>}
       </div>
     </div>
   );

@@ -77,9 +77,10 @@ export const DynoTasksStep: React.FC<StepProps> = ({ userId }) => {
   const [items, setItems] = useState<{ key: string; text: string; sub: string }[] | null>(null);
   useEffect(() => {
     (async () => {
+      const recent = new Date(Date.now() - 3 * 864e5).toISOString(); // old never-closed items are noise
       const [q, aq] = await Promise.all([
-        supabase.from('agent_queue').select('id,title,agent_id,status,dismissed_at,completed_at').eq('user_id', userId).is('completed_at', null).is('dismissed_at', null).order('created_at', { ascending: false }).limit(8),
-        supabase.from('agent_task_queue').select('id,prompt,assignee_agent,status').eq('user_id', userId).eq('status', 'pending').order('created_at', { ascending: false }).limit(8),
+        supabase.from('agent_queue').select('id,title,agent_id,status,dismissed_at,completed_at').eq('user_id', userId).is('completed_at', null).is('dismissed_at', null).gte('created_at', recent).order('created_at', { ascending: false }).limit(8),
+        supabase.from('agent_task_queue').select('id,prompt,assignee_agent,status').eq('user_id', userId).eq('status', 'pending').gte('created_at', recent).order('created_at', { ascending: false }).limit(8),
       ]);
       const a = (q.data || []).map((r: any) => ({ key: 'q' + r.id, text: r.title, sub: r.agent_id || '' }));
       const b = (aq.data || []).map((r: any) => ({ key: 't' + r.id, text: String(r.prompt || '').slice(0, 90), sub: r.assignee_agent || '' }));
