@@ -45,6 +45,8 @@ const PLACEHOLDER_CONTRIBS = MONTHS_2026.map((m, i) => ({
 }));
 
 const ANNUAL_ROTH_LIMIT = 7000;
+const ANNUAL_401K_LIMIT = 23500;
+const ANNUAL_HSA_LIMIT = 4300;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const fmtK = (v: number) => `$${(v / 1000).toFixed(0)}k`;
@@ -146,6 +148,9 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
 
 
 
+
+  const currentMonthWros = contribData[contribData.length - 1]?.wros ?? 0;
+  const currentMonthLabel = contribData[contribData.length - 1]?.month ?? '';
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -270,24 +275,107 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
         </Box>
       </Grid>
 
-      {/* Past-year totals per account (static) */}
+      {/* Roth IRA warning — shown only when YTD = $0 */}
+      {yearTotals.roth === 0 && (
+        <Grid size={{ xs: 12 }}>
+          <Card sx={{ border: '1px solid rgba(244,67,54,0.4)', bgcolor: 'rgba(244,67,54,0.06)', '&:hover': { transform: 'none' } }}>
+            <CardContent>
+              <Typography variant="body1" fontWeight={700} sx={{ color: '#F44336', mb: 1 }}>
+                ⚠️ Roth IRA — Not contributing · $0 / {formatCurrency(ANNUAL_ROTH_LIMIT)} this year
+              </Typography>
+              <LinearProgress
+                variant="determinate"
+                value={0}
+                sx={{ height: 6, borderRadius: 3, bgcolor: 'rgba(244,67,54,0.2)', '& .MuiLinearProgress-bar': { bgcolor: '#F44336', borderRadius: 3 }, mb: 1 }}
+              />
+              <Typography variant="caption" color="text.secondary">Missing: {formatCurrency(ANNUAL_ROTH_LIMIT)} to max for 2026</Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+      )}
+
+      {/* Past-year totals per account */}
       <Grid size={{ xs: 12 }}>
         <Grid container spacing={1.5}>
-          {([
-            { label: '401(k)', total: yearTotals['401k'], color: '#764ba2' },
-            { label: 'HSA', total: yearTotals.hsa, color: '#9575CD' },
-            { label: 'Roth IRA', total: yearTotals.roth, color: '#90CAF9' },
-            { label: 'Joint WROS', total: yearTotals.wros, color: '#FF9800' },
-          ]).map(row => (
-            <Grid size={{ xs: 6, md: 3 }} key={row.label}>
-              <Card sx={{ borderLeft: `3px solid ${row.color}`, '&:hover': { transform: 'none' } }}>
-                <CardContent sx={{ '&:last-child': { pb: 1.5 } }}>
-                  <Typography variant="caption" color="text.secondary">{row.label} · past 12mo</Typography>
-                  <Typography variant="h5" fontWeight={800} sx={{ color: row.color, mt: 0.5 }}>{formatCurrency(row.total)}</Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
+          {/* 401(k) */}
+          <Grid size={{ xs: 6, md: 3 }}>
+            <Card sx={{ borderLeft: '3px solid #764ba2', '&:hover': { transform: 'none' } }}>
+              <CardContent sx={{ '&:last-child': { pb: 1.5 } }}>
+                <Typography variant="caption" color="text.secondary">401(k) · past 12mo</Typography>
+                <Typography variant="h5" fontWeight={800} sx={{ color: '#764ba2', mt: 0.5 }}>{formatCurrency(yearTotals['401k'])}</Typography>
+                <Box sx={{ mt: 1 }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min((yearTotals['401k'] / ANNUAL_401K_LIMIT) * 100, 100)}
+                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(118,75,162,0.15)', '& .MuiLinearProgress-bar': { bgcolor: '#764ba2', borderRadius: 2 } }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                    {formatCurrency(yearTotals['401k'])} / {formatCurrency(ANNUAL_401K_LIMIT)} · employee limit
+                  </Typography>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+          {/* HSA */}
+          <Grid size={{ xs: 6, md: 3 }}>
+            <Card sx={{ borderLeft: '3px solid #9575CD', '&:hover': { transform: 'none' } }}>
+              <CardContent sx={{ '&:last-child': { pb: 1.5 } }}>
+                <Typography variant="caption" color="text.secondary">HSA · past 12mo</Typography>
+                <Typography variant="h5" fontWeight={800} sx={{ color: '#9575CD', mt: 0.5 }}>{formatCurrency(yearTotals.hsa)}</Typography>
+                <Box sx={{ mt: 1 }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min((yearTotals.hsa / ANNUAL_HSA_LIMIT) * 100, 100)}
+                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(149,117,205,0.15)', '& .MuiLinearProgress-bar': { bgcolor: '#9575CD', borderRadius: 2 } }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                    {formatCurrency(yearTotals.hsa)} / {formatCurrency(ANNUAL_HSA_LIMIT)} · self limit
+                  </Typography>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+          {/* Roth IRA */}
+          <Grid size={{ xs: 6, md: 3 }}>
+            <Card sx={{ borderLeft: '3px solid #90CAF9', '&:hover': { transform: 'none' } }}>
+              <CardContent sx={{ '&:last-child': { pb: 1.5 } }}>
+                <Typography variant="caption" color="text.secondary">Roth IRA · past 12mo</Typography>
+                <Typography variant="h5" fontWeight={800} sx={{ color: '#90CAF9', mt: 0.5 }}>{formatCurrency(yearTotals.roth)}</Typography>
+                <Box sx={{ mt: 1 }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min((yearTotals.roth / ANNUAL_ROTH_LIMIT) * 100, 100)}
+                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(144,202,249,0.15)', '& .MuiLinearProgress-bar': { bgcolor: '#90CAF9', borderRadius: 2 } }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                    {formatCurrency(yearTotals.roth)} / {formatCurrency(ANNUAL_ROTH_LIMIT)} · 2026 limit
+                  </Typography>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+          {/* Joint WROS */}
+          <Grid size={{ xs: 6, md: 3 }}>
+            <Card sx={{ borderLeft: '3px solid #FF9800', '&:hover': { transform: 'none' } }}>
+              <CardContent sx={{ '&:last-child': { pb: 1.5 } }}>
+                <Typography variant="caption" color="text.secondary">Joint WROS · past 12mo</Typography>
+                <Typography variant="h5" fontWeight={800} sx={{ color: '#FF9800', mt: 0.5 }}>{formatCurrency(yearTotals.wros)}</Typography>
+                <Box sx={{ mt: 0.75 }}>
+                  <Typography variant="caption" sx={{ color: currentMonthWros >= WROS_TARGET ? '#4CAF50' : '#FF9800', display: 'block', mb: 0.5 }}>
+                    {currentMonthLabel}: {formatCurrency(currentMonthWros)} / {formatCurrency(WROS_TARGET)}
+                  </Typography>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.min((currentMonthWros / WROS_TARGET) * 100, 100)}
+                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(255,152,0,0.15)', '& .MuiLinearProgress-bar': { bgcolor: currentMonthWros >= WROS_TARGET ? '#4CAF50' : '#FF9800', borderRadius: 2 } }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                    monthly target
+                  </Typography>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
         </Grid>
       </Grid>
 
