@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Stack, Chip, LinearProgress,
 } from '@mui/material';
@@ -11,6 +11,7 @@ import { FinancialAccount, Transaction } from '../../hooks/useFinances';
 import { formatCurrency, formatPercent } from '../../lib/formatters';
 import { isRealSpend, trailingMonthlyAvgSpend, spendByCategory, expectedMonthlyIncome } from '../../lib/finance';
 import { useContributions } from '../../hooks/useContributions';
+import { supabase } from '../../lib/supabase';
 import ProjectionTool from './ProjectionTool';
 
 import { etNow } from '../../lib/et';
@@ -23,7 +24,7 @@ const WROS_TARGET = 3000;                  // Joint brokerage / house fund (rais
 const CONTRIB_401K = 825;                  // pre-tax, auto-deducted from gross (NOT from take-home); confirmed from contributions table
 const EMPLOYER_MATCH_401K = 412;
 const CONTRIB_HSA = 358;                   // pre-tax, auto-deducted from gross
-const SPEND_FLOOR = TAKE_HOME - ROTH_TARGET - WROS_TARGET; // = 8685 - 583 - 3000 = 5102
+// SPEND_FLOOR computed dynamically inside the component using live wrosTarget
 
 const WROS_ACCT = 'c81b3a51-e41f-4dc5-80dd-4a66143df20b';
 const ROTH_ACCT = '7b001b47-3cf9-4cdb-93cf-e4623e18da3f';
@@ -80,6 +81,19 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
   const currentMonthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const { byMonth: contributions } = useContributions();
 
+  const [wrosTarget, setWrosTarget] = useState<number | null>(null);
+  useEffect(() => {
+    supabase
+      .from('contributions')
+      .select('amount')
+      .eq('account', 'wros_target')
+      .eq('month', currentMonthKey + '-01')
+      .maybeSingle()
+      .then(({ data }: any) => { if (data?.amount != null) setWrosTarget(data.amount); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const effectiveWrosTarget = wrosTarget ?? WROS_TARGET;
+  const effectiveSpendFloor = TAKE_HOME - ROTH_TARGET - effectiveWrosTarget;
+
   // Section 1 — current month spend
   const actualSpendThisMonth = useMemo(() => {
     return transactions
@@ -90,10 +104,10 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
   const trailing3Avg = useMemo(() => trailingMonthlyAvgSpend(transactions, today, 3), [transactions, today]);
   const vsAvgPct = trailing3Avg > 0 ? ((actualSpendThisMonth - trailing3Avg) / trailing3Avg) * 100 : null;
 
-  const spendingMoneyRemaining = SPEND_FLOOR - actualSpendThisMonth;
-  const spendColor = actualSpendThisMonth <= SPEND_FLOOR * 1.1
+  const spendingMoneyRemaining = effectiveSpendFloor - actualSpendThisMonth;
+  const spendColor = actualSpendThisMonth <= effectiveSpendFloor * 1.1
     ? '#4CAF50'
-    : actualSpendThisMonth <= SPEND_FLOOR * 1.25
+    : actualSpendThisMonth <= effectiveSpendFloor * 1.25
       ? '#FF9800'
       : '#F44336';
 
@@ -185,7 +199,7 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
             {/* Post-take-home contributions */}
             {[
               { label: 'Roth IRA', value: ROTH_TARGET, color: '#90CAF9' },
-              { label: 'Joint WROS', value: WROS_TARGET, color: '#FF9800' },
+              { label: 'Joint WROS', value: effectiveWrosTarget, color: '#FF9800' },
             ].map(row => (
               <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 1.5, py: 0.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -201,7 +215,7 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
             {/* Spending floor */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', px: 1.5, mb: 0.5 }}>
               <Typography variant="body2" color="text.secondary">Spending floor</Typography>
-              <Typography variant="body2" fontWeight={600}>{formatCurrency(SPEND_FLOOR)}</Typography>
+              <Typography variant="body2" fontWeight={600}>{formatCurrency(effectiveSpendFloor)}</Typography>
             </Box>
 
             {/* Actual spend */}
@@ -242,7 +256,7 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
                 { label: '401(k) Pre-tax', amount: CONTRIB_401K, pct: (CONTRIB_401K / TAKE_HOME) * 100, color: '#764ba2', sub: 'Auto-deducted from gross' },
                 { label: 'HSA Pre-tax', amount: CONTRIB_HSA, pct: (CONTRIB_HSA / TAKE_HOME) * 100, color: '#9575CD', sub: 'Auto-deducted from gross' },
                 { label: 'Roth IRA', amount: ROTH_TARGET, pct: (ROTH_TARGET / TAKE_HOME) * 100, color: '#90CAF9', sub: 'Post-tax transfer' },
-                { label: 'Joint WROS', amount: WROS_TARGET, pct: (WROS_TARGET / TAKE_HOME) * 100, color: '#FF9800', sub: 'Post-tax, house fund' },
+                { label: 'Joint WROS', amount: effectiveWrosTarget, pct: (effectiveWrosTarget / TAKE_HOME) * 100, color: '#FF9800', sub: 'Post-tax, house fund' },
                 { label: 'Spending', amount: actualSpendThisMonth, pct: (actualSpendThisMonth / TAKE_HOME) * 100, color: spendColor, sub: 'Actual this month' },
               ].map(row => (
                 <Box key={row.label}>
@@ -361,13 +375,13 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
                 <Typography variant="caption" color="text.secondary">Joint WROS · past 12mo</Typography>
                 <Typography variant="h5" fontWeight={800} sx={{ color: '#FF9800', mt: 0.5 }}>{formatCurrency(yearTotals.wros)}</Typography>
                 <Box sx={{ mt: 0.75 }}>
-                  <Typography variant="caption" sx={{ color: currentMonthWros >= WROS_TARGET ? '#4CAF50' : '#FF9800', display: 'block', mb: 0.5 }}>
-                    {currentMonthLabel}: {formatCurrency(currentMonthWros)} / {formatCurrency(WROS_TARGET)}
+                  <Typography variant="caption" sx={{ color: currentMonthWros >= effectiveWrosTarget ? '#4CAF50' : '#FF9800', display: 'block', mb: 0.5 }}>
+                    {currentMonthLabel}: {formatCurrency(currentMonthWros)} / {formatCurrency(effectiveWrosTarget)}
                   </Typography>
                   <LinearProgress
                     variant="determinate"
-                    value={Math.min((currentMonthWros / WROS_TARGET) * 100, 100)}
-                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(255,152,0,0.15)', '& .MuiLinearProgress-bar': { bgcolor: currentMonthWros >= WROS_TARGET ? '#4CAF50' : '#FF9800', borderRadius: 2 } }}
+                    value={effectiveWrosTarget > 0 ? Math.min((currentMonthWros / effectiveWrosTarget) * 100, 100) : 0}
+                    sx={{ height: 4, borderRadius: 2, bgcolor: 'rgba(255,152,0,0.15)', '& .MuiLinearProgress-bar': { bgcolor: currentMonthWros >= effectiveWrosTarget ? '#4CAF50' : '#FF9800', borderRadius: 2 } }}
                   />
                   <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
                     monthly target
