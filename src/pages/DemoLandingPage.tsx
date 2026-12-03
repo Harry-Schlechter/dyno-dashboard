@@ -42,7 +42,7 @@ const PILLARS = [
   {
     icon: RecordVoiceOver,
     title: 'Act',
-    body: 'Ten specialist personas you message in Telegram, a phone-call voice mode, and browser capture — all reading and writing the same database.',
+    body: 'One agent — Dyno — that handles everything through a skills system: loading the right domain knowledge on demand, placing phone calls via Retell, booking through a real cloud browser, and controlling the living-room TV over ADB. An action-log gates every real-world commit.',
   },
 ];
 
@@ -63,13 +63,13 @@ const HIGHLIGHTS = [
     body: 'Not just "you spent more" — which category, against what baseline, and which specific charges opened the gap.',
   },
   {
-    label: 'Agent-generated pages',
-    to: '/spaces',
-    body: 'Agents write whole React pages into the app — trip plans, project hubs — from a constrained component library.',
+    label: 'Real-world actions',
+    to: '/',
+    body: 'Dyno places phone calls, books reservations, and controls the TV — not by spawning helpers but by doing the work directly. Every action is proposed, approved, and logged before it executes.',
   },
 ];
 
-const STACK = ['React', 'TypeScript', 'MUI', 'Supabase / Postgres', 'Recharts', 'Claude + Groq', 'Netlify', 'Chrome MV3'];
+const STACK = ['React', 'TypeScript', 'MUI', 'Supabase / Postgres', 'Recharts', 'Claude (Anthropic)', 'Retell AI', 'ADB / Fire Stick', 'Netlify', 'SimpleFIN'];
 
 const DemoLandingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -90,14 +90,11 @@ const DemoLandingPage: React.FC = () => {
         </Typography>
 
         <Typography variant="h5" sx={{ color: 'text.secondary', maxWidth: 680, lineHeight: 1.6, mb: 1.5 }}>
-          A personal operating system that watches everything I measure — sleep, training,
-          money, mood — and tells me what it noticed.
+          A personal AI operating system built around a single agent — Dyno — that watches everything I measure, acts when asked, and talks back.
         </Typography>
 
         <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 680, lineHeight: 1.7, mb: 4 }}>
-          Most quantified-self tools give you dashboards and leave the thinking to you. This one
-          does the thinking: it reads across domains that normally never touch, writes down
-          patterns worth knowing, predicts tomorrow, and keeps score of how often it was right.
+          Most quantified-self tools give you dashboards and leave the thinking to you. Dyno does the thinking — one agent across every domain that spots patterns no single metric page could reach, acts on the real world through an approval gate, and talks back over iMessage, voice, and this dashboard.
         </Typography>
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
@@ -129,7 +126,7 @@ const DemoLandingPage: React.FC = () => {
         {/* ── How it works ─────────────────────────────────────────────── */}
         <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>How it works</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-          Four stages, running continuously.
+          Four stages, running continuously on a Mac mini M6.
         </Typography>
 
         <Box
@@ -191,10 +188,10 @@ const DemoLandingPage: React.FC = () => {
         </Stack>
 
         {/* ── Surfaces ─────────────────────────────────────────────────── */}
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Four ways in</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Three ways in</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
           The dashboard is the visual layer, not the whole system. Most of what it shows was
-          captured somewhere else.
+          captured through one of the other surfaces.
         </Typography>
 
         <Box
@@ -206,24 +203,24 @@ const DemoLandingPage: React.FC = () => {
           }}
         >
           <Card
-            onClick={() => navigate('/telegram')}
-            sx={{ p: 2.5, cursor: 'pointer', border: `1px solid ${ACCENT}44`, '&:hover': { transform: 'translateY(-2px)' } }}
+            sx={{ p: 2.5, border: `1px solid ${ACCENT}44`, '&:hover': { transform: 'translateY(-2px)' } }}
           >
             <Forum sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>
-              Telegram <Chip label="primary" size="small" sx={{ ml: 0.5, height: 18, fontSize: 10, bgcolor: 'rgba(91,141,239,0.15)', color: ACCENT }} />
+              iMessage <Chip label="primary" size="small" sx={{ ml: 0.5, height: 18, fontSize: 10, bgcolor: 'rgba(91,141,239,0.15)', color: ACCENT }} />
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Where the system actually lives. Ten agent personas, each owning a topic in one
-              supergroup — type "chicken salad bowl" and it becomes structured data. It also starts
-              conversations, rather than only answering them.
+              Where the system actually lives. One conversation — type "chicken salad bowl" and it
+              becomes structured data. Dyno also starts conversations: briefings, reminders, and
+              approval requests land here, not in a separate app.
             </Typography>
           </Card>
           <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
             <AutoAwesome sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>The dashboard</Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Eleven pages of charts and detail — plus Spaces, where agents publish pages they wrote themselves.
+              Eleven pages of charts and detail — health, finances, training, nutrition — all reading
+              from the same Supabase database that every other surface writes to.
             </Typography>
           </Card>
           <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
@@ -236,10 +233,11 @@ const DemoLandingPage: React.FC = () => {
           </Card>
           <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
             <Extension sx={{ color: ACCENT, mb: 1 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>Chrome extension</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>Skills system</Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Capture a page, a selection or a thought into the system from anywhere, without
-              breaking flow to open the app.
+              Fourteen domain skills — money, training, nutrition, travel, schedule, card strategy,
+              wellness, and more — each a focused instruction set Dyno loads on demand. No
+              specialists to hand off to; one agent that knows everything.
             </Typography>
           </Card>
         </Box>
