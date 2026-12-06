@@ -24,6 +24,11 @@ export interface RecoveryScore {
   flags: string[];
   drivers: RecoveryDriver[] | null;
   summary: string | null;
+  component_overnight: number | null;
+  component_cumulative: number | null;
+  component_load: number | null;
+  sleep_debt_7d: number | null;
+  acwr: number | null;
 }
 
 const BAND_COLOR: Record<string, string> = {
