@@ -1,6 +1,5 @@
 import React from 'react';
 import { Card, CardContent, Typography, Box, Chip, Tooltip, LinearProgress } from '@mui/material';
-import { TrendingUp, TrendingDown } from '@mui/icons-material';
 import { LineChart, Line, ResponsiveContainer, YAxis } from 'recharts';
 import { isToday, differenceInCalendarDays, parseISO, format } from 'date-fns';
 import { useRecovery } from '../../hooks/useRecovery';
@@ -35,6 +34,11 @@ const Ring: React.FC<{ score: number; color: string }> = ({ score, color }) => {
   );
 };
 
+const COMPONENT_WEIGHTS = { overnight: 0.48, cumulative: 0.30, load: 0.22 };
+const componentColor = (score: number) =>
+  score >= 67 ? '#4CAF50' : score >= 34 ? '#FFB74D' : '#E57373';
+const ptsCost = (score: number, weight: number) => Math.round(weight * (100 - score));
+
 const RecoveryRing: React.FC = () => {
   const { latest, trend, color, loading } = useRecovery('30d');
   const todayStr = format(etNow(), 'yyyy-MM-dd');
@@ -57,7 +61,6 @@ const RecoveryRing: React.FC = () => {
     );
   }
 
-  const drivers = (latest.drivers ?? []).slice(0, 3);
   const bandLabel = latest.band === 'green' ? 'Recovered' : latest.band === 'yellow' ? 'Moderate' : 'Strained';
   const daysOld = differenceInCalendarDays(etNow(), parseISO(latest.date));
   const stale = !isToday(parseISO(latest.date));
@@ -92,27 +95,48 @@ const RecoveryRing: React.FC = () => {
               size="small" label={bandLabel}
               sx={{ mb: 1, fontWeight: 700, bgcolor: `${color}22`, color }}
             />
-            {drivers.map((d) => {
-              const good = d.contribution > 0;
+            {[
+              { key: 'overnight', label: 'Overnight', sub: 'HRV · sleep quality · RHR', score: latest.component_overnight, weight: COMPONENT_WEIGHTS.overnight },
+              { key: 'cumulative', label: 'Cumulative', sub: 'sleep debt · HRV/RHR trends', score: latest.component_cumulative, weight: COMPONENT_WEIGHTS.cumulative },
+              { key: 'load', label: 'Load', sub: 'training load · consistency', score: latest.component_load, weight: COMPONENT_WEIGHTS.load },
+            ].map(({ key, label, sub, score, weight }) => {
+              const pts = score != null ? ptsCost(score, weight) : null;
+              const ptsColor = pts != null && pts > 10 ? '#E57373' : pts != null && pts > 5 ? '#FF9800' : 'text.secondary';
               return (
-                <Box key={d.name} sx={{ mb: 0.75 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    {good ? <TrendingUp sx={{ fontSize: 14, color: '#4CAF50' }} /> : <TrendingDown sx={{ fontSize: 14, color: '#FF9800' }} />}
-                    <Typography variant="caption" fontWeight={600}>{d.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">— {d.note}</Typography>
+                <Box key={key} sx={{ mb: 0.75 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    <Typography variant="caption" fontWeight={600} sx={{ minWidth: 72 }}>{label}</Typography>
+                    <Typography variant="caption" sx={{ minWidth: 20, textAlign: 'right' }}>
+                      {score != null ? score : '—'}
+                    </Typography>
+                    {score != null ? (
+                      <LinearProgress
+                        variant="determinate"
+                        value={score}
+                        sx={{
+                          flex: 1, height: 4, borderRadius: 2,
+                          bgcolor: 'rgba(255,255,255,0.08)',
+                          '& .MuiLinearProgress-bar': { bgcolor: componentColor(score), borderRadius: 2 },
+                        }}
+                      />
+                    ) : (
+                      <Box sx={{ flex: 1 }} />
+                    )}
+                    {pts != null && (
+                      <Typography variant="caption" sx={{ minWidth: 44, textAlign: 'right', color: ptsColor, fontSize: '0.65rem' }}>
+                        −{pts} {pts === 1 ? 'pt' : 'pts'}
+                      </Typography>
+                    )}
                   </Box>
-                  <LinearProgress
-                    variant="determinate"
-                    value={Math.min(100, Math.abs(d.contribution) * 40)}
-                    sx={{
-                      height: 3, borderRadius: 2, mt: 0.25,
-                      bgcolor: 'rgba(255,255,255,0.06)',
-                      '& .MuiLinearProgress-bar': { bgcolor: good ? '#4CAF50' : '#FF9800' },
-                    }}
-                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6rem' }}>{sub}</Typography>
                 </Box>
               );
             })}
+            {latest.sleep_debt_7d != null && (
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: latest.sleep_debt_7d > 7 ? '#FF9800' : latest.sleep_debt_7d > 3 ? '#FFB74D' : 'text.secondary', fontSize: '0.65rem' }}>
+                🛌 {latest.sleep_debt_7d.toFixed(1)}h sleep debt this week (avg {((56 - latest.sleep_debt_7d) / 7).toFixed(1)}h → need 8h)
+              </Typography>
+            )}
           </Box>
 
           {trend.length > 3 && (
