@@ -2,13 +2,14 @@ import React, { useState, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Chip, Stack,
   IconButton, Checkbox, ToggleButton, ToggleButtonGroup,
-  Collapse, Alert, TextField, Button, MenuItem,
+  Collapse, Button,
 } from '@mui/material';
 import { ExpandMore, ExpandLess, Add } from '@mui/icons-material';
 import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 import { useTasks, Task } from '../hooks/useTasks';
+import TaskModal from '../components/tasks/TaskModal';
 import AskSpecialistButton from '../components/chat/AskSpecialistButton';
 import { formatDate } from '../lib/formatters';
 import { parseISO } from 'date-fns';
@@ -23,22 +24,15 @@ const priorityColors: Record<number, string> = { 1: colorSystem.priority.high, 2
 const isOpen = (t: Task) => t.status === 'pending' || t.status === 'blocked';
 
 const TasksPage: React.FC = () => {
-  const { data: tasks, loading, error, refetch, completeTask, addTask } = useTasks();
+  const { data: tasks, loading, error, refetch, completeTask, addTask, updateTask } = useTasks();
   const [statusFilter, setStatusFilter] = useState<string>('open');
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'harry' | 'dyno'>('all');
   const [expanded, setExpanded] = useState<Record<number, boolean>>({ 1: true, 2: true, 3: true });
-  const [newTitle, setNewTitle] = useState('');
-  const [newPriority, setNewPriority] = useState<1 | 2 | 3>(2);
-  const [newDue, setNewDue] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  const handleAdd = async () => {
-    if (!newTitle.trim()) return;
-    setAdding(true);
-    const err = await addTask({ title: newTitle, priority: newPriority, due_date: newDue || null });
-    setAdding(false);
-    if (!err) { setNewTitle(''); setNewDue(''); setNewPriority(2); }
-  };
+  const openAdd = () => { setEditingTask(null); setModalOpen(true); };
+  const openEdit = (task: Task) => { setEditingTask(task); setModalOpen(true); };
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(t =>
@@ -138,6 +132,12 @@ const TasksPage: React.FC = () => {
           </Stack>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Button
+            variant="contained" startIcon={<Add />} onClick={openAdd}
+            sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+          >
+            Add task
+          </Button>
           <AskSpecialistButton context={tasksContext} />
           <ToggleButtonGroup value={statusFilter} exclusive onChange={(_, v) => v && setStatusFilter(v)} size="small">
             <ToggleButton value="open">Open</ToggleButton>
@@ -152,45 +152,6 @@ const TasksPage: React.FC = () => {
           </ToggleButtonGroup>
         </Box>
       </Box>
-
-      {/* Add task */}
-      <Card sx={{ mb: 3, '&:hover': { transform: 'none' } }}>
-        <CardContent sx={{ py: '14px !important' }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
-            <TextField
-              placeholder="Add a task…"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
-              size="small"
-              fullWidth
-              sx={{ flex: 1 }}
-            />
-            <TextField
-              select label="Priority" value={newPriority} size="small"
-              onChange={(e) => setNewPriority(Number(e.target.value) as 1 | 2 | 3)}
-              sx={{ minWidth: 120 }}
-            >
-              <MenuItem value={1}>P1 — High</MenuItem>
-              <MenuItem value={2}>P2 — Medium</MenuItem>
-              <MenuItem value={3}>P3 — Low</MenuItem>
-            </TextField>
-            <TextField
-              type="date" label="Due" value={newDue} size="small"
-              onChange={(e) => setNewDue(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              sx={{ minWidth: 150 }}
-            />
-            <Button
-              variant="contained" startIcon={<Add />} onClick={handleAdd}
-              disabled={!newTitle.trim() || adding}
-              sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
-            >
-              Add
-            </Button>
-          </Stack>
-        </CardContent>
-      </Card>
 
       {/* Priority groups */}
       <Stack spacing={3}>
@@ -265,7 +226,9 @@ const TasksPage: React.FC = () => {
                     return (
                       <Box
                         key={task.id}
+                        onClick={() => openEdit(task)}
                         sx={{
+                          cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'flex-start',
                           gap: 1.5,
@@ -289,6 +252,7 @@ const TasksPage: React.FC = () => {
                       >
                         <Checkbox
                           checked={completed}
+                          onClick={(e) => e.stopPropagation()}
                           onChange={() => !completed && completeTask(task.id)}
                           size="small"
                           sx={{
@@ -421,6 +385,15 @@ const TasksPage: React.FC = () => {
           </Card>
         )}
       </Stack>
+
+      <TaskModal
+        open={modalOpen}
+        task={editingTask}
+        onClose={() => setModalOpen(false)}
+        onSaved={() => setModalOpen(false)}
+        addTask={addTask}
+        updateTask={updateTask}
+      />
     </Box>
   );
 };
