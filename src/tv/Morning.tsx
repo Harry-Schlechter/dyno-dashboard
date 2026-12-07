@@ -3,13 +3,14 @@ import { Screen, Dots, Empty, C } from './ui';
 import { useRemote } from './remote';
 import { TvLocation, logTvEvent } from './useTvState';
 import WeatherStep from './Weather';
-import { TasksStep, DynoTasksStep, PlanStep, CheckInStep, QuestionsStep, JournalStep } from './Steps';
+import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, QuestionsStep, JournalStep } from './Steps';
 
 interface Props { userId: string; location: TvLocation; initialStep?: number; onFinish: () => void }
 
 const STEPS = [
+  { key: 'briefing', title: 'Morning', hint: '→ next' },
   { key: 'weather', title: 'Weather', hint: '→ next' },
-  { key: 'tasks', title: 'Your tasks', hint: '↑↓ choose · Select done · Menu delete · → next' },
+  { key: 'tasks', title: 'Your tasks', hint: '↑↓ navigate · Select = actions · → next' },
   { key: 'dyno', title: 'Dyno’s tasks', hint: '← back · → next' },
   { key: 'plan', title: 'Plan your day', hint: '↑↓ choose · Select ask Dyno · → next' },
   { key: 'checkin', title: 'Check-in', hint: '↑↓ choose · Select sets score · → next' },
@@ -39,6 +40,7 @@ const Morning: React.FC<Props> = ({ userId, location, initialStep, onFinish }) =
   return (
     <Screen title={step.title} step={`${i + 1} / ${STEPS.length}`} hint={step.hint}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {step.key === 'briefing' && <BriefingStep userId={userId} onAnswered={onAnswered} location={location} />}
         {step.key === 'weather' && <WeatherStep loc={location} />}
         {step.key === 'tasks' && <TasksStep {...props} />}
         {step.key === 'dyno' && <DynoTasksStep {...props} />}

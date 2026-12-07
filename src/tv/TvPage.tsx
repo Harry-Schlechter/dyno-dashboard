@@ -64,7 +64,7 @@ const TvPage: React.FC = () => {
 
   // Screensaver (Android DreamService) loads /tv?mode=ambient: always the ambient scene.
   if (new URLSearchParams(window.location.search).get('mode') === 'ambient') {
-    return <Stage><Ambient userId={user.id} onStart={() => {}} showHint={false} /></Stage>;
+    return <Stage><Ambient userId={user.id} onStart={() => {}} showHint={false} location={state.config.location} hideCalendar={state.private} /></Stage>;
   }
 
   switch (state.scene) {
@@ -73,7 +73,7 @@ const TvPage: React.FC = () => {
     case 'blank':
       return <Stage><div style={{ position: 'fixed', inset: 0, background: '#000' }} /></Stage>;
     case 'ambient':
-      return <Stage><Ambient userId={user.id} onStart={() => setScene('morning')} /></Stage>;
+      return <Stage><Ambient userId={user.id} onStart={() => setScene('morning')} location={state.config.location} hideCalendar={state.private} /></Stage>;
     default:
       return shell(<Empty>
         <div style={{ fontSize: 56, fontWeight: 700, color: C.text }}>{state.scene}</div>
