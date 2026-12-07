@@ -41,17 +41,6 @@ const Morning: React.FC<Props> = ({ userId, location, initialStep, onFinish }) =
         );
       } catch (_) {}
 
-      // Queue post-flow analysis agent task
-      try {
-        await (supabase as any).from('agent_task_queue').insert({
-          user_id: userId,
-          requesting_agent: 'tv',
-          assignee_agent: 'general',
-          intent: 'action',
-          prompt: `Morning flow completed for ${etDate()}. Analyze today's check-in data (tv_checkins, tasks, calendar_events) and generate a structured daily briefing. Write to agent_briefings (kind=morning, for_date=${etDate()}) with sections: headline, weather, calendar, my_focus (task_ids + summary), dyno_focus (task_ids + summary), reminders, if_time. Also append a permanent summary to journal_entries (type=daily_summary, date=${etDate()}).`,
-          status: 'pending',
-        });
-      } catch (_) {}
 
       onFinish();
     }
