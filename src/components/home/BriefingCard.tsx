@@ -132,7 +132,7 @@ const SectionBlock: React.FC<{ section: BriefingSection }> = ({ section }) => {
   );
 };
 
-const BriefingCard: React.FC = () => {
+const BriefingCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const { briefings, loading } = useBriefings();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -181,7 +181,7 @@ const BriefingCard: React.FC = () => {
 
   return (
     <Card sx={{ '&:hover': { transform: 'none' } }}>
-      <CardContent>
+      <CardContent sx={compact ? { p: 1.5, '&:last-child': { pb: 1.5 } } : undefined}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {kindIcon(active.kind)}

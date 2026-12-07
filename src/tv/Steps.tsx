@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { C, Row, Empty } from './ui';
 import { useRemote } from './remote';
@@ -139,13 +139,7 @@ export const DynoTasksStep: React.FC<StepProps> = ({ userId }) => {
 export const PlanStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   const [events, setEvents] = useState<any[] | null>(null);
   const [workout, setWorkout] = useState<any | null | undefined>(undefined);
-  const [requested, setRequested] = useState<Record<string, boolean>>({});
   const today = etDate();
-  const actions = useMemo(() => [
-    ...(workout === null ? [{ k: 'workout_plan', label: 'Have Dyno plan today’s workout' }] : []),
-    { k: 'stretches', label: 'Get today’s stretches (shoulder-friendly)' },
-  ], [workout]);
-  const [focus, move] = useFocusList(actions.length);
 
   useEffect(() => {
     (async () => {
@@ -160,16 +154,6 @@ export const PlanStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
     })();
   }, [userId, today]);
 
-  useRemote(async a => {
-    if (a === 'select') {
-      const act = actions[focus];
-      if (act && !requested[act.k]) {
-        await logTvEvent(userId, act.k + '_requested', { date: today });
-        setRequested(r => ({ ...r, [act.k]: true })); onAnswered();
-      }
-    } else move(a);
-  });
-
   if (!events || workout === undefined) return <Empty>Loading your day…</Empty>;
   return (
     <div style={{ display: 'flex', gap: 32, height: '100%' }}>
@@ -183,10 +167,6 @@ export const PlanStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 28, color: C.dim, marginBottom: 12 }}>WORKOUT</div>
         <Row right={workout ? '✓ set' : 'not set'}>{workout ? (workout.name || workout.activity_type || 'Workout') : 'No workout planned'}</Row>
-        <div style={{ fontSize: 28, color: C.dim, margin: '24px 0 12px' }}>ASK DYNO</div>
-        {actions.map((x, k) => (
-          <Row key={x.k} focused={k === focus} right={requested[x.k] ? <span style={{ color: C.good }}>sent ✓</span> : ''}>{x.label}</Row>
-        ))}
       </div>
     </div>
   );
@@ -261,13 +241,6 @@ export const QuestionsStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   useEffect(() => {
     (async () => {
       const qs: Q[] = [];
-      const { data: rest } = await supabase.from('tv_checkins').select('id').eq('user_id', userId).eq('date', today).eq('kind', 'rest_day').limit(1);
-      if (!rest || !rest.length) {
-        qs.push({
-          id: 'rest', prompt: 'Train or rest today?', options: ['Train', 'Rest day'],
-          answer: async i => { await supabase.from('tv_checkins').upsert({ user_id: userId, date: today, kind: 'rest_day', value: { rest: i === 1 } }, { onConflict: 'user_id,date,kind' }); },
-        });
-      }
       const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
       const [unc, cats] = await Promise.all([
         supabase.from('financial_transactions').select('id,date,amount,description,merchant_name').eq('user_id', userId).is('custom_category', null).eq('is_duplicate', false).gte('date', since).order('date', { ascending: false }).limit(12),
