@@ -192,28 +192,40 @@ export const PlanStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   );
 };
 
-// ── Check-ins (1 = great … 5 = bad for pain; sleep/energy 1 = bad … 5 = great) ─
-const CHECKINS = [
+// ── Check-ins (1 = great … 5 = bad for pain; other: 1 = bad … 5 = great) ────
+const BASE_CHECKINS = [
   { kind: 'shoulder', label: 'Shoulder', low: 'no pain', high: 'bad', goodLow: true },
   { kind: 'sleep_feel', label: 'Sleep', low: 'terrible', high: 'great', goodLow: false },
   { kind: 'energy', label: 'Energy', low: 'drained', high: 'great', goodLow: false },
+  { kind: 'mood', label: 'Mood', low: 'rough', high: 'great', goodLow: false },
 ];
+type CheckinDef = { kind: string; label: string; low: string; high: string; goodLow: boolean };
 export const CheckInStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   const today = etDate();
   const [vals, setVals] = useState<Record<string, number>>({});
-  const [focus, move] = useFocusList(CHECKINS.length);
+  const [checkins, setCheckins] = useState<CheckinDef[]>([...BASE_CHECKINS]);
+  const [focus, move] = useFocusList(checkins.length);
 
   useEffect(() => {
-    supabase.from('tv_checkins').select('kind,value').eq('user_id', userId).eq('date', today).then(({ data }: any) => {
+    (async () => {
+      // Load existing scores for today
+      const { data: existing } = await supabase.from('tv_checkins').select('kind,value').eq('user_id', userId).eq('date', today);
       const m: Record<string, number> = {};
-      (data || []).forEach((r: any) => { if (r.value?.score) m[r.kind] = r.value.score; });
+      (existing || []).forEach((r: any) => { if (r.value?.score) m[r.kind] = r.value.score; });
       setVals(m);
-    });
+
+      // If worked out recently, add a soreness check
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const { data: wo } = await supabase.from('workouts').select('id').eq('user_id', userId).gte('date', yesterday).limit(1);
+      if (wo && wo.length > 0) {
+        setCheckins([...BASE_CHECKINS, { kind: 'soreness', label: 'Soreness', low: 'none', high: 'very sore', goodLow: true }]);
+      }
+    })();
   }, [userId, today]);
 
   useRemote(async a => {
     if (a === 'select') {
-      const c = CHECKINS[focus];
+      const c = checkins[focus];
       const next = ((vals[c.kind] || 0) % 5) + 1;
       setVals(v => ({ ...v, [c.kind]: next }));
       await supabase.from('tv_checkins').upsert({ user_id: userId, date: today, kind: c.kind, value: { score: next } }, { onConflict: 'user_id,date,kind' });
@@ -223,7 +235,7 @@ export const CheckInStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
 
   return (
     <div>
-      {CHECKINS.map((c, k) => {
+      {checkins.map((c, k) => {
         const v = vals[c.kind] || 0;
         const color = v === 0 ? C.dim : ((c.goodLow ? 6 - v : v) >= 4 ? C.good : (c.goodLow ? 6 - v : v) === 3 ? C.warn : C.bad);
         return (

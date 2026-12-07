@@ -29,11 +29,11 @@ const DynamicCheckIn: React.FC = () => {
   const { latestByHorizon } = useRecommendations('daily', 10);
   const todayStr = format(etNow(), 'yyyy-MM-dd');
 
-  // Uncategorized transactions (category IS NULL)
-  const { data: uncatTxns } = useSupabase<{ id: string; category: string | null; amount: number; date: string }>({
+  // Uncategorized transactions — fetch recent and filter client-side (useSupabase skips null filters)
+  const { data: allRecentTxns } = useSupabase<{ id: string; custom_category: string | null; is_duplicate: boolean; amount: number; date: string }>({
     table: 'financial_transactions',
-    filters: { category: null },
-    limit: 100,
+    order: { column: 'date', ascending: false },
+    limit: 300,
   });
 
   // Today's calendar events
@@ -53,6 +53,7 @@ const DynamicCheckIn: React.FC = () => {
   const items = useMemo<CheckInItem[]>(() => {
     const out: CheckInItem[] = [];
     const today = etNow();
+    const uncatTxns = allRecentTxns.filter(t => !t.custom_category && !t.is_duplicate);
 
     // 1. Recovery score
     if (recovery) {
@@ -181,7 +182,7 @@ const DynamicCheckIn: React.FC = () => {
     }
 
     return out;
-  }, [recovery, vitals, tasks, latestByHorizon, uncatTxns, calEvents, dailyLogs]);
+  }, [recovery, vitals, tasks, latestByHorizon, allRecentTxns, calEvents, dailyLogs]);
 
   if (items.length === 0) return null;
 

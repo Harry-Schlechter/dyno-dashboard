@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent, Typography, Box, Stack, Chip } from '@mui/material';
-import { WbSunny, Cloud, Thunderstorm, AcUnit, Grain, Air } from '@mui/icons-material';
 
 interface WxCurrent {
   temp: number;
