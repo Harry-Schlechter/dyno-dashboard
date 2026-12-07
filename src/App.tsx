@@ -14,6 +14,7 @@ import FinancesPage from './pages/FinancesPage';
 import HealthPage from './pages/HealthPage';
 
 import CalendarPage from './pages/CalendarPage';
+import TasksPage from './pages/TasksPage';
 import JournalPage from './pages/JournalPage';
 import SettingsPage from './pages/SettingsPage';
 import PatternsPage from './pages/PatternsPage';
@@ -86,7 +87,7 @@ const DashboardRoutes: React.FC = () => {
       <Route path="/workouts"       element={<Navigate to="/health" replace />} />
       <Route path="/cut"            element={ownerOnly(<CutPage />)} />
       <Route path="/finances"       element={ownerOnly(<FinancesPage />)} />
-      <Route path="/tasks"          element={<Navigate to="/" replace />} />
+      <Route path="/tasks"          element={ownerOnly(<TasksPage />)} />
       <Route path="/calendar"       element={ownerOnly(<CalendarPage />)} />
       <Route path="/journal"        element={ownerOnly(<JournalPage />)} />
       <Route path="/notes"          element={<Navigate to="/" replace />} />
