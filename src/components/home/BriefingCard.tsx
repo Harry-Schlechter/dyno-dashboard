@@ -32,20 +32,47 @@ const sectionAccent = (kind: BriefingSection['kind']): string => {
     case 'asks':      return '#E57373';
     case 'note':      return '#7d8590';
     case 'list':      return '#7d8590';
+    case 'planned':   return '#5B8DEF';
+    case 'doing':     return '#4CAF50';
+    case 'todo':      return '#FFB74D';
+    case 'my_focus':  return '#5B8DEF';
+    case 'dyno_focus':return '#4CAF50';
+    case 'calendar':  return '#9C27B0';
+    case 'weather':   return '#FF9800';
+    case 'reminders': return '#F44336';
+    case 'if_time':   return '#607D8B';
     default:          return '#7d8590';
+  }
+};
+
+const sectionIcon = (kind: BriefingSection['kind']): string | null => {
+  switch (kind) {
+    case 'my_focus':  return '🎯';
+    case 'dyno_focus':return '🦕';
+    case 'calendar':  return '📅';
+    case 'weather':   return '🌤️';
+    case 'reminders': return '⏰';
+    case 'if_time':   return '📋';
+    default:          return null;
   }
 };
 
 const SectionBlock: React.FC<{ section: BriefingSection }> = ({ section }) => {
   const accent = sectionAccent(section.kind);
+  const icon = sectionIcon(section.kind);
 
-  if (section.items.length === 0) return null;
+  if (section.items.length === 0 && !section.summary) return null;
 
   return (
     <Box>
       <Typography variant="caption" sx={{ letterSpacing: 1, color: accent, fontWeight: 700, display: 'block', mb: 0.5 }}>
-        {section.label.toUpperCase()}
+        {icon ? `${icon} ` : ''}{section.label.toUpperCase()}
       </Typography>
+      {section.summary && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75, fontStyle: 'italic' }}>
+          {section.summary}
+        </Typography>
+      )}
       <Stack spacing={0.5}>
         {section.items.map((item, i) => {
           // Asks may be objects, everything else is a string
@@ -82,6 +109,9 @@ const SectionBlock: React.FC<{ section: BriefingSection }> = ({ section }) => {
                      : section.kind === 'highlight' ? AutoAwesome
                      : section.kind === 'preview' ? ChevronRight
                      : section.kind === 'note' ? Note
+                     : section.kind === 'planned' ? EventNote
+                     : section.kind === 'doing' ? AutoAwesome
+                     : section.kind === 'todo' ? ChevronRight
                      : null;
 
           return (
