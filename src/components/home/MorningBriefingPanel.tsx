@@ -65,7 +65,7 @@ const MorningBriefingPanel: React.FC = () => {
 
   const topTasks = useMemo(() =>
     tasks
-      .filter(t => t.status === 'pending')
+      .filter(t => t.status === 'pending' || t.status === 'blocked')
       .sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3))
       .slice(0, 3),
     [tasks]
@@ -147,7 +147,7 @@ const MorningBriefingPanel: React.FC = () => {
 
           {/* Top 3 tasks */}
           <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-            <SectionLabel icon={<Assignment sx={{ fontSize: 14 }} />} label={`Tasks · ${tasks.filter(t => t.status === 'pending').length} open`} />
+            <SectionLabel icon={<Assignment sx={{ fontSize: 14 }} />} label={`Tasks · ${tasks.filter(t => t.status === 'pending' || t.status === 'blocked').length} open`} />
             {topTasks.length === 0 ? (
               <Typography variant="caption" color="text.secondary">All clear 🎉</Typography>
             ) : (

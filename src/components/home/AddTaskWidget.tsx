@@ -26,7 +26,7 @@ const TaskWidget: React.FC = () => {
   const [adding, setAdding] = useState(false);
 
   const pending = tasks
-    .filter(t => t.status === 'pending')
+    .filter(t => t.status === 'pending' || t.status === 'blocked')
     .sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3));
 
   const handleAdd = async () => {
