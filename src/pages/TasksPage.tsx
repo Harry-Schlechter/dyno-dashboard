@@ -20,9 +20,12 @@ import { etNow } from '../lib/et';
 const priorityLabels: Record<number, string> = { 1: 'P1 — High', 2: 'P2 — Medium', 3: 'P3 — Low' };
 const priorityColors: Record<number, string> = { 1: colorSystem.priority.high, 2: colorSystem.priority.medium, 3: colorSystem.priority.low };
 
+const isOpen = (t: Task) => t.status === 'pending' || t.status === 'blocked';
+
 const TasksPage: React.FC = () => {
   const { data: tasks, loading, error, refetch, completeTask, addTask } = useTasks();
-  const [statusFilter, setStatusFilter] = useState<string>('pending');
+  const [statusFilter, setStatusFilter] = useState<string>('open');
+  const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'harry' | 'dyno'>('all');
   const [expanded, setExpanded] = useState<Record<number, boolean>>({ 1: true, 2: true, 3: true });
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState<1 | 2 | 3>(2);
@@ -38,8 +41,11 @@ const TasksPage: React.FC = () => {
   };
 
   const filteredTasks = useMemo(() => {
-    return tasks.filter(t => statusFilter === 'all' || t.status === statusFilter);
-  }, [tasks, statusFilter]);
+    return tasks.filter(t =>
+      (statusFilter === 'all' || (statusFilter === 'open' ? isOpen(t) : t.status === statusFilter)) &&
+      (assigneeFilter === 'all' || t.assignee === assigneeFilter)
+    );
+  }, [tasks, statusFilter, assigneeFilter]);
 
   const groupedByPriority = useMemo(() => {
     const groups: Record<number, Task[]> = { 1: [], 2: [], 3: [] };
@@ -52,24 +58,24 @@ const TasksPage: React.FC = () => {
   }, [filteredTasks]);
 
   const taskCounts = useMemo(() => {
-    const pending = tasks.filter(t => t.status === 'pending').length;
+    const open = tasks.filter(isOpen).length;
     const completed = tasks.filter(t => t.status === 'completed').length;
     const overdue = tasks.filter(t => {
-      if (!t.due_date || t.status === 'completed') return false;
+      if (!t.due_date || !isOpen(t)) return false;
       return parseISO(t.due_date) < etNow();
     }).length;
-    return { total: tasks.length, pending, completed, overdue };
+    return { total: tasks.length, open, completed, overdue };
   }, [tasks]);
 
   const isOverdue = (task: Task) => {
-    if (!task.due_date || task.status === 'completed') return false;
+    if (!task.due_date || !isOpen(task)) return false;
     return parseISO(task.due_date) < etNow();
   };
 
   // Context for "Ask Assistant" — before any early return.
   const tasksContext = useMemo(() => {
-    const pending = (tasks || []).filter((t: Task) => t.status !== 'completed').slice(0, 20)
-      .map((t: Task) => `${t.priority ? '[P' + t.priority + '] ' : ''}${t.title}${t.due_date ? ' (due ' + t.due_date + ')' : ''}`).join('; ');
+    const pending = (tasks || []).filter(isOpen).slice(0, 20)
+      .map((t: Task) => `${t.priority ? '[P' + t.priority + '] ' : ''}[${t.assignee}] ${t.title}${t.due_date ? ' (due ' + t.due_date + ')' : ''}`).join('; ');
     return `Tasks page. Open tasks: ${pending || 'none'}.`;
   }, [tasks]);
 
@@ -96,7 +102,7 @@ const TasksPage: React.FC = () => {
               }}
             />
             <Chip
-              label={`${taskCounts.pending} pending`}
+              label={`${taskCounts.open} open`}
               size="small"
               sx={{
                 bgcolor: `${colorSystem.primary[500]}18`,
@@ -134,10 +140,15 @@ const TasksPage: React.FC = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <AskSpecialistButton context={tasksContext} />
           <ToggleButtonGroup value={statusFilter} exclusive onChange={(_, v) => v && setStatusFilter(v)} size="small">
-            <ToggleButton value="pending">Pending</ToggleButton>
+            <ToggleButton value="open">Open</ToggleButton>
             <ToggleButton value="completed">Completed</ToggleButton>
             <ToggleButton value="blocked">Blocked</ToggleButton>
             <ToggleButton value="all">All</ToggleButton>
+          </ToggleButtonGroup>
+          <ToggleButtonGroup value={assigneeFilter} exclusive onChange={(_, v) => v && setAssigneeFilter(v)} size="small">
+            <ToggleButton value="all">All</ToggleButton>
+            <ToggleButton value="harry">Harry</ToggleButton>
+            <ToggleButton value="dyno">Dyno</ToggleButton>
           </ToggleButtonGroup>
         </Box>
       </Box>
@@ -312,7 +323,18 @@ const TasksPage: React.FC = () => {
                               {task.description}
                             </Typography>
                           )}
+                          {task.detail_path && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, opacity: 0.7 }}>
+                              {task.detail_path}
+                            </Typography>
+                          )}
                           <Stack direction="row" spacing={0.75} sx={{ mt: 1.25 }} flexWrap="wrap" useFlexGap>
+                            <Chip
+                              label={task.assignee === 'dyno' ? 'Dyno' : 'Harry'}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontSize: '0.7rem', height: 24, fontWeight: 600 }}
+                            />
                             {task.due_date && (
                               <Chip
                                 icon={<CalendarTodayRoundedIcon sx={{ fontSize: 12 }} />}
