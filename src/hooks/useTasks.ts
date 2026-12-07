@@ -5,7 +5,7 @@ import { supabase, USER_ID } from '../lib/supabase';
 export interface Task {
   id: string;
   title: string;
-  description: string;
+  description: string | null;
   status: 'pending' | 'blocked' | 'completed' | 'cancelled';
   assignee: 'dyno' | 'harry';
   detail_path: string | null;
@@ -16,6 +16,10 @@ export interface Task {
   created_at: string;
   updated_at: string;
 }
+
+export type TaskPatch = Partial<Pick<Task,
+  'title' | 'description' | 'assignee' | 'priority' | 'due_date' | 'status' | 'completed_at'
+>>;
 
 export const useTasks = () => {
   const result = useSupabase<Task>({
@@ -37,6 +41,8 @@ export const useTasks = () => {
     title: string;
     priority?: 1 | 2 | 3;
     due_date?: string | null;
+    assignee?: 'dyno' | 'harry';
+    description?: string | null;
   }) => {
     const { error } = await supabase.from('tasks').insert({
       user_id: USER_ID,
@@ -44,10 +50,22 @@ export const useTasks = () => {
       status: 'pending',
       priority: input.priority ?? 2,
       due_date: input.due_date ?? null,
+      assignee: input.assignee ?? 'harry',
+      description: input.description?.trim() || null,
     });
     if (!error) result.refetch();
     return error;
   }, [result.refetch]);
 
-  return { ...result, completeTask, addTask };
+  const updateTask = useCallback(async (id: string, patch: TaskPatch) => {
+    const { error } = await supabase
+      .from('tasks')
+      .update(patch)
+      .eq('id', id)
+      .eq('user_id', USER_ID);
+    if (!error) result.refetch();
+    return error;
+  }, [result.refetch]);
+
+  return { ...result, completeTask, addTask, updateTask };
 };
