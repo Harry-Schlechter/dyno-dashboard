@@ -5,6 +5,7 @@ import { C, Empty } from './ui';
 import { useTvState } from './useTvState';
 import Ambient from './Ambient';
 import Morning from './Morning';
+import Home from './Home';
 
 // Design canvas is 1920x1080; scale it to whatever viewport the Fire Stick reports (often 960x540 @2x,
 // or smaller inside Silk's toolbar). `position: fixed` children are relative to this transformed box.
@@ -68,6 +69,8 @@ const TvPage: React.FC = () => {
   }
 
   switch (state.scene) {
+    case 'home':
+      return <Stage><Home userId={user.id} /></Stage>;
     case 'morning':
       return <Stage><Morning key={JSON.stringify(state.params)} userId={user.id} location={state.config.location} initialStep={Number(state.params.step) || 0} onFinish={() => setScene('ambient')} /></Stage>;
     case 'blank':
