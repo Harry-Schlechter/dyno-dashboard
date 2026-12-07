@@ -18,13 +18,11 @@ import JournalPage from './pages/JournalPage';
 import SettingsPage from './pages/SettingsPage';
 import PatternsPage from './pages/PatternsPage';
 import SpacesPage from './pages/SpacesPage';
-import VoicePage from './pages/VoicePage';
 import LoginPage from './pages/LoginPage';
 import TvPage from './tv/TvPage';
 import DemoLandingPage from './pages/DemoLandingPage';
 import DemoExtensionPage from './pages/DemoExtensionPage';
 import DemoTelegramPage from './pages/DemoTelegramPage';
-import DemoVoicePage from './pages/DemoVoicePage';
 import { IS_DEMO, ROUTER_BASENAME } from './lib/demoMode';
 
 // Demo mode is decided at runtime from the URL path (/sample), not at build
@@ -45,16 +43,6 @@ const App: React.FC = () => {
             {/* Portfolio explainer — the demo's front door. */}
             {IS_DEMO && <Route path="/about" element={<DemoLandingPage />} />}
 
-            {/* Voice — fullscreen and owner-gated. The demo has its own
-                in-layout version (see DashboardRoutes), so this route stays
-                exactly as it was for the real dashboard. */}
-            {!IS_DEMO && (
-              <Route path="/voice" element={
-                <AuthGate roles={['owner']}>
-                  <VoicePage />
-                </AuthGate>
-              } />
-            )}
 
             {/* TV — fullscreen Fire Stick page. Does its own (pairing-based) auth. */}
             {!IS_DEMO && <Route path="/tv" element={<TvPage />} />}
@@ -108,7 +96,6 @@ const DashboardRoutes: React.FC = () => {
       <Route path="/spaces"        element={<SpacesPage index />} />
       <Route path="/spaces/:slug"  element={<SpacesPage />} />
       {IS_DEMO && <Route path="/telegram" element={<DemoTelegramPage />} />}
-      {IS_DEMO && <Route path="/voice" element={<DemoVoicePage />} />}
       {IS_DEMO && <Route path="/extension" element={<DemoExtensionPage />} />}
     </Routes>
   );

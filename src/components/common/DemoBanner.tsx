@@ -2,7 +2,7 @@ import React from 'react';
 import { Box, Typography, Button, Stack, useMediaQuery, useTheme } from '@mui/material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  InfoOutlined, Dashboard, Forum, RecordVoiceOver, Extension,
+  InfoOutlined, Dashboard, Forum, Extension,
 } from '@mui/icons-material';
 import { isDemo } from '../../lib/demoMode';
 
@@ -22,7 +22,6 @@ const ACCENT = '#5B8DEF';
 const SURFACES = [
   { label: 'Dashboard', path: '/',          icon: Dashboard,       match: null as string | null },
   { label: 'Telegram',  path: '/telegram',  icon: Forum,           match: '/telegram' },
-  { label: 'Voice',     path: '/voice',     icon: RecordVoiceOver, match: '/voice' },
   { label: 'Extension', path: '/extension', icon: Extension,       match: '/extension' },
 ];
 

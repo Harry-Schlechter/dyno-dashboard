@@ -100,12 +100,12 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, onOpen }) => {
           <List sx={{ py: 0, mb: 1 }}>
             {[
               { label: 'Chat with Dyno', icon: ChatBubbleOutline, onClick: () => { openChat({ agent: 'general', label: 'Dyno' }); onClose(); } },
-              { label: 'Talk to Dyno', icon: Mic, onClick: () => handleNav('/voice') },
+              { label: 'Talk to Dyno', icon: Mic, onClick: () => { window.open('https://harrys-mac-mini.tailafee7c.ts.net', '_blank'); onClose(); } },
             ].map(({ label, icon: TabIcon, onClick }) => (
               <ListItem key={label} disablePadding sx={{ mb: 0.5 }}>
                 <ListItemButton
                   onClick={onClick}
-                  selected={label === 'Talk to Dyno' && location.pathname.startsWith('/voice')}
+                  selected={false}
                   sx={{ borderRadius: '12px', py: 1, px: 1.5, minHeight: 0 }}
                 >
                   <ListItemIcon sx={{ minWidth: 32, color: 'primary.main', '& .MuiSvgIcon-root': { fontSize: '1.25rem' } }}>
