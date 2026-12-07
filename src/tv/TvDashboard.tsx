@@ -47,7 +47,7 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
       }}>
         <div>
           <div style={{ fontSize: 46, fontWeight: 700, lineHeight: 1, color: C.text }}>
-            {greeting}, Harry
+            {greeting}, Harry 🦕
           </div>
           <div style={{ fontSize: 24, color: C.dim, marginTop: 6 }}>{date}</div>
         </div>
@@ -63,12 +63,16 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
       <div style={{
         flex: 1, minHeight: 0,
         display: 'flex', gap: 24,
-        marginBottom: 16,
         overflow: 'hidden',
       }}>
-        {/* BriefingCard ~55% */}
-        <div style={{ flex: '0 0 55%', minWidth: 0, overflow: 'hidden' }}>
-          <BriefingCard />
+        {/* Left column: BriefingCard + AddTaskWidget ~55% */}
+        <div style={{ flex: '0 0 55%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
+          <div style={{ flex: '0 0 62%', minHeight: 0, overflow: 'hidden' }}>
+            <BriefingCard />
+          </div>
+          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <AddTaskWidget />
+          </div>
         </div>
         {/* Right column: stacked 3 widgets ~45% */}
         <div style={{
@@ -79,11 +83,6 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}><NetWorthWidget /></div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}><YesterdayAndAveragesWidget /></div>
         </div>
-      </div>
-
-      {/* Bottom row ~15% = 162px */}
-      <div style={{ height: 162, flexShrink: 0, overflow: 'hidden' }}>
-        <AddTaskWidget />
       </div>
     </div>
   );
