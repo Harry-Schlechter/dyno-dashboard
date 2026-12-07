@@ -17,7 +17,8 @@ function useFocusList(n: number) {
     if (a === 'up') setI(x => Math.max(0, x - 1));
     if (a === 'down') setI(x => Math.min(Math.max(0, n - 1), x + 1));
   };
-  return [i, move] as const;
+  const reset = () => setI(0);
+  return [i, move, reset] as const;
 }
 
 // ── My tasks ────────────────────────────────────────────────────────────────
@@ -133,7 +134,9 @@ export const PlanStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 28, color: C.dim, marginBottom: 12 }}>CALENDAR</div>
         {events.length === 0 && <div style={{ fontSize: 34, color: C.dim }}>Nothing on the calendar today</div>}
-        {events.slice(0, 7).map(e => <Row key={e.id} right={e.all_day || (new Date(e.end_time).getTime() - new Date(e.start_time).getTime() >= 23 * 3600e3) ? 'all day' : fmtTime(e.start_time)}>{e.title}</Row>)}
+        {events.slice(0, 7).map(e => <Row key={e.id} right={e.all_day || (new Date(e.end_time).getTime() - new Date(e.start_time).getTime() >= 23 * 3600e3) ? 'all day' : fmtTime(e.start_time)}>
+            {e.title}{e.location ? <span style={{ color: C.dim, fontSize: 26 }}> · {e.location}</span> : ''}
+          </Row>)}
       </div>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 28, color: C.dim, marginBottom: 12 }}>WORKOUT</div>
@@ -239,8 +242,8 @@ export const QuestionsStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   }, [userId, today]);
 
   const q = queue && queue[done];
-  const [focus, move] = useFocusList(q ? q.options.length : 0);
-  useEffect(() => { /* reset focus per question handled by key */ }, [done]);
+  const [focus, move, resetFocus] = useFocusList(q ? q.options.length : 0);
+  useEffect(() => { resetFocus(); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useRemote(async a => {
     if (!q) return;
