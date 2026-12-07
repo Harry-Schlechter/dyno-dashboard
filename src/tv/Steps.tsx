@@ -35,7 +35,7 @@ export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('tasks').select('id,title,status,priority,due_date,tags')
-      .eq('user_id', userId).neq('status', 'completed')
+      .eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled')
       .order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false });
     setTasks(data || []);
   }, [userId]);
@@ -352,7 +352,7 @@ export const BriefingStep: React.FC<StepProps & { location: TvLocation }> = ({ u
     (async () => {
       const start = today + 'T00:00:00'; const end = today + 'T23:59:59';
       const [taskRes, evRes, ciRes] = await Promise.all([
-        supabase.from('tasks').select('id,due_date').eq('user_id', userId).neq('status', 'completed'),
+        supabase.from('tasks').select('id,due_date').eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled'),
         supabase.from('calendar_events').select('id').eq('user_id', userId).gte('start_time', start).lte('start_time', end),
         supabase.from('tv_checkins').select('kind,value').eq('user_id', userId).eq('date', today),
       ]);
