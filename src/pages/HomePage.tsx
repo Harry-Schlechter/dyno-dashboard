@@ -8,6 +8,9 @@ import RecoveryRing from '../components/home/RecoveryRing';
 import BriefingCard from '../components/home/BriefingCard';
 import StreakBadges from '../components/home/StreakBadges';
 import AddTaskWidget from '../components/home/AddTaskWidget';
+import MorningBriefingPanel from '../components/home/MorningBriefingPanel';
+import DynamicCheckIn from '../components/home/DynamicCheckIn';
+import TopRecommendations from '../components/home/TopRecommendations';
 
 import { etNow } from '../lib/et';
 const getGreeting = (): string => {
@@ -35,8 +38,7 @@ const HomePage: React.FC = () => {
       </Box>
 
       {/* ── TODAY-FOCUSED TOP SECTION ─────────────────────────────────────── */}
-      {/* 1. Morning briefing  2. Top 3 for today  3. Recovery | Net worth (+
-          this week's spend) | Yesterday-at-a-glance + 7-day averages, stacked */}
+      {/* 1. AI morning briefing text  2. Recovery | Net worth | Yesterday */}
       <Box sx={{ mb: { xs: 3, sm: 4 } }}>
         <Box sx={{ mb: 2.5 }}>
           <BriefingCard />
@@ -55,10 +57,25 @@ const HomePage: React.FC = () => {
         </Grid>
       </Box>
 
+      {/* ── MORNING BRIEFING OVERVIEW PANEL ───────────────────────────────── */}
+      {/* Live data: recovery badge, today's events, top tasks, nutrition, recs, weather */}
+      <Box sx={{ mb: { xs: 3, sm: 3.5 } }}>
+        <MorningBriefingPanel />
+      </Box>
+
+      {/* ── DAILY CHECK-IN ────────────────────────────────────────────────── */}
+      {/* Dynamic check-in items surfaced from real data */}
+      <Box sx={{ mb: { xs: 3, sm: 3.5 } }}>
+        <DynamicCheckIn />
+      </Box>
+
       {/* ── EVERYTHING ELSE ───────────────────────────────────────────────── */}
       <Grid container spacing={{ xs: 2, sm: 2.5 }}>
         <Grid size={{ xs: 12 }}>
           <AddTaskWidget />
+        </Grid>
+        <Grid size={{ xs: 12 }}>
+          <TopRecommendations />
         </Grid>
         <Grid size={{ xs: 12 }}>
           <InsightsFeed limit={8} />

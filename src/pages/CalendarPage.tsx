@@ -1,16 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
   Box, Typography, Card, CardContent, IconButton, Stack, Drawer, Chip, Divider,
-  Dialog, DialogContent,
+  Dialog, DialogContent, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import {
   ChevronLeft, ChevronRight, Close, FitnessCenter, Restaurant, Bedtime, AttachMoney,
-  Event as EventIcon, LocationOn, Schedule, CalendarMonth, Book,
+  Event as EventIcon, LocationOn, Schedule, CalendarMonth, Book, CalendarViewWeek, CalendarViewMonth,
 } from '@mui/icons-material';
 import {
   format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, subMonths, isToday,
-  parseISO, isSameDay,
+  parseISO, isSameDay, startOfWeek, endOfWeek, addWeeks, subWeeks, isSameWeek,
 } from 'date-fns';
+import { useTasks } from '../hooks/useTasks';
 import { useSupabase } from '../hooks/useSupabase';
 import { useFinances } from '../hooks/useFinances';
 import { isRealSpend } from '../lib/finance';
@@ -64,6 +65,7 @@ const scoreAccent = (score: number | null): string => {
 
 const CalendarPage: React.FC = () => {
   const [cursor, setCursor] = useState(etNow());
+  const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
 
@@ -75,13 +77,25 @@ const CalendarPage: React.FC = () => {
   const monthStartStr = format(monthStart, 'yyyy-MM-dd');
   const monthEndStr = format(monthEnd, 'yyyy-MM-dd');
 
-  // Calendar events for the month
+  // Week view: Mon-Sun containing cursor
+  const weekStart = useMemo(() => startOfWeek(cursor, { weekStartsOn: 1 }), [cursor]);
+  const weekEnd = useMemo(() => endOfWeek(cursor, { weekStartsOn: 1 }), [cursor]);
+  const weekDays = useMemo(() => eachDayOfInterval({ start: weekStart, end: weekEnd }), [weekStart, weekEnd]);
+  const weekStartStr = format(weekStart, 'yyyy-MM-dd');
+  const weekEndStr = format(weekEnd, 'yyyy-MM-dd');
+
+  // Calendar events — load based on view mode
+  const eventsStart = viewMode === 'week' ? weekStartStr : monthStartStr;
+  const eventsEnd = viewMode === 'week' ? weekEndStr : monthEndStr;
   const { data: events, loading: eventsLoading, error: eventsError } = useSupabase<CalendarEvent>({
     table: 'calendar_events',
     order: { column: 'start_time', ascending: true },
-    filters: { start_time: { gte: monthStartStr, lte: monthEndStr } },
+    filters: { start_time: { gte: eventsStart, lte: eventsEnd } },
     limit: 500,
   });
+
+  // Tasks for the week view (open tasks with due_date in current week)
+  const { data: tasks } = useTasks();
   const calendarTableMissing = !!eventsError && (eventsError.toLowerCase().includes('not find') || eventsError.toLowerCase().includes('schema cache'));
 
   // Lightweight per-day stats (sleep, workout count, meals, real spend)
@@ -176,54 +190,101 @@ const CalendarPage: React.FC = () => {
     return map;
   }, [days, sleep, workouts, meals, transactions]);
 
+  // Tasks grouped by due_date for week view
+  const weekTasksByDay = useMemo(() => {
+    const map = new Map<string, typeof tasks>();
+    for (const t of tasks) {
+      if (t.status !== 'pending' || !t.due_date) continue;
+      if (t.due_date >= weekStartStr && t.due_date <= weekEndStr) {
+        if (!map.has(t.due_date)) map.set(t.due_date, []);
+        map.get(t.due_date)!.push(t);
+      }
+    }
+    return map;
+  }, [tasks, weekStartStr, weekEndStr]);
+
   const loading = eventsLoading || sleepLoading || workoutsLoading || mealsLoading || finLoading || journalLoading;
   if (loading) return <LoadingSkeleton variant="card" count={2} />;
 
   // Pad start of grid with blanks so day-1 lands on the correct weekday
   const padding = Array.from({ length: startWeekday });
 
+  const handlePrev = () => viewMode === 'week' ? setCursor(subWeeks(cursor, 1)) : setCursor(subMonths(cursor, 1));
+  const handleNext = () => viewMode === 'week' ? setCursor(addWeeks(cursor, 1)) : setCursor(addMonths(cursor, 1));
+
+  const headerTitle = viewMode === 'week'
+    ? `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'MMM d, yyyy')}`
+    : `${format(cursor, 'MMMM yyyy')}`;
+
   return (
     <Box>
       <Box sx={{ mb: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 2 }}>
         <Box>
           <Typography variant="h4" fontWeight={700} sx={{ letterSpacing: '-0.02em' }}>
-            {format(cursor, 'MMMM')}{' '}
-            <Typography component="span" variant="h4" sx={{ fontWeight: 400, color: 'text.secondary', letterSpacing: '-0.02em' }}>
-              {format(cursor, 'yyyy')}
-            </Typography>
+            {viewMode === 'week' ? (
+              headerTitle
+            ) : (
+              <>{format(cursor, 'MMMM')}{' '}
+                <Typography component="span" variant="h4" sx={{ fontWeight: 400, color: 'text.secondary', letterSpacing: '-0.02em' }}>
+                  {format(cursor, 'yyyy')}
+                </Typography>
+              </>
+            )}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Click any day for a full breakdown · click an event for details
+            {viewMode === 'week' ? 'Week view — events and tasks by day' : 'Click any day for a full breakdown · click an event for details'}
           </Typography>
         </Box>
-        <Stack direction="row" spacing={0.75} alignItems="center" sx={{
-          bgcolor: 'rgba(255,255,255,0.03)',
-          border: '1px solid rgba(255,255,255,0.06)',
-          borderRadius: 2,
-          p: 0.375,
-        }}>
-          <IconButton size="small" onClick={() => setCursor(subMonths(cursor, 1))} sx={{ borderRadius: 1.25 }}>
-            <ChevronLeft fontSize="small" />
-          </IconButton>
-          <Box
-            onClick={() => setCursor(etNow())}
-            sx={{
-              px: 1.5, py: 0.4, borderRadius: 1.25, cursor: 'pointer',
-              bgcolor: 'rgba(91,141,239,0.12)',
-              border: '1px solid rgba(91,141,239,0.25)',
-              transition: 'background-color 0.1s',
-              '&:hover': { bgcolor: 'rgba(91,141,239,0.2)' },
-            }}
+        <Stack direction="row" spacing={1} alignItems="center">
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={viewMode}
+            onChange={(_, v) => v && setViewMode(v)}
+            sx={{ '& .MuiToggleButton-root': { px: 1.25, py: 0.4, fontSize: '0.75rem', textTransform: 'none' } }}
           >
-            <Typography variant="caption" fontWeight={600} sx={{ color: '#5B8DEF', letterSpacing: 0.4 }}>Today</Typography>
-          </Box>
-          <IconButton size="small" onClick={() => setCursor(addMonths(cursor, 1))} sx={{ borderRadius: 1.25 }}>
-            <ChevronRight fontSize="small" />
-          </IconButton>
+            <ToggleButton value="month"><CalendarViewMonth sx={{ fontSize: 16, mr: 0.5 }} />Month</ToggleButton>
+            <ToggleButton value="week"><CalendarViewWeek sx={{ fontSize: 16, mr: 0.5 }} />Week</ToggleButton>
+          </ToggleButtonGroup>
+          <Stack direction="row" spacing={0.75} alignItems="center" sx={{
+            bgcolor: 'rgba(255,255,255,0.03)',
+            border: '1px solid rgba(255,255,255,0.06)',
+            borderRadius: 2,
+            p: 0.375,
+          }}>
+            <IconButton size="small" onClick={handlePrev} sx={{ borderRadius: 1.25 }}>
+              <ChevronLeft fontSize="small" />
+            </IconButton>
+            <Box
+              onClick={() => setCursor(etNow())}
+              sx={{
+                px: 1.5, py: 0.4, borderRadius: 1.25, cursor: 'pointer',
+                bgcolor: 'rgba(91,141,239,0.12)',
+                border: '1px solid rgba(91,141,239,0.25)',
+                transition: 'background-color 0.1s',
+                '&:hover': { bgcolor: 'rgba(91,141,239,0.2)' },
+              }}
+            >
+              <Typography variant="caption" fontWeight={600} sx={{ color: '#5B8DEF', letterSpacing: 0.4 }}>Today</Typography>
+            </Box>
+            <IconButton size="small" onClick={handleNext} sx={{ borderRadius: 1.25 }}>
+              <ChevronRight fontSize="small" />
+            </IconButton>
+          </Stack>
         </Stack>
       </Box>
 
-      {calendarTableMissing && (
+      {viewMode === 'week' && (
+        <WeekView
+          days={weekDays}
+          eventsByDay={eventsByDay}
+          tasksByDay={weekTasksByDay}
+          onEventClick={setSelectedEvent}
+          onDayClick={setSelectedDate}
+        />
+      )}
+
+      {calendarTableMissing && viewMode === 'month' && (
         <Card sx={{ mb: 2, bgcolor: 'rgba(91,141,239,0.06)', border: '1px solid rgba(91,141,239,0.25)' }}>
           <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
             <Typography variant="caption" color="text.secondary">
@@ -233,7 +294,7 @@ const CalendarPage: React.FC = () => {
         </Card>
       )}
 
-      <Card sx={{ '&:hover': { transform: 'none' }, bgcolor: 'rgba(255,255,255,0.012)', border: '1px solid rgba(255,255,255,0.05)' }}>
+      {viewMode === 'month' && <Card sx={{ '&:hover': { transform: 'none' }, bgcolor: 'rgba(255,255,255,0.012)', border: '1px solid rgba(255,255,255,0.05)' }}>
         <CardContent sx={{ p: { xs: 1.5, sm: 2 } }}>
           {/* Weekday header */}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.625, mb: 1, px: 0.5 }}>
@@ -400,7 +461,7 @@ const CalendarPage: React.FC = () => {
             </Stack>
           </Box>
         </CardContent>
-      </Card>
+      </Card>}
 
       <DayDrawer
         date={selectedDate}
@@ -418,6 +479,94 @@ const CalendarPage: React.FC = () => {
     </Box>
   );
 };
+
+interface WeekViewProps {
+  days: Date[];
+  eventsByDay: Map<string, CalendarEvent[]>;
+  tasksByDay: Map<string, any[]>;
+  onEventClick: (e: CalendarEvent) => void;
+  onDayClick: (d: Date) => void;
+}
+
+const WeekView: React.FC<WeekViewProps> = ({ days, eventsByDay, tasksByDay, onEventClick, onDayClick }) => (
+  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1, mb: 2 }}>
+    {days.map(d => {
+      const key = format(d, 'yyyy-MM-dd');
+      const dayEvents = eventsByDay.get(key) ?? [];
+      const dayTasks = tasksByDay.get(key) ?? [];
+      const today = isToday(d);
+      return (
+        <Box
+          key={key}
+          onClick={() => onDayClick(d)}
+          sx={{
+            bgcolor: today ? 'rgba(91,141,239,0.08)' : 'rgba(255,255,255,0.012)',
+            border: today ? '1.5px solid rgba(91,141,239,0.5)' : '1px solid rgba(255,255,255,0.06)',
+            borderRadius: 2,
+            p: 1.25,
+            minHeight: 160,
+            cursor: 'pointer',
+            transition: 'background-color 0.1s',
+            '&:hover': { bgcolor: today ? 'rgba(91,141,239,0.12)' : 'rgba(255,255,255,0.04)' },
+          }}
+        >
+          <Box sx={{ mb: 1 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', letterSpacing: 1, fontWeight: 600 }}>
+              {format(d, 'EEE').toUpperCase()}
+            </Typography>
+            {today ? (
+              <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#5B8DEF', display: 'flex', alignItems: 'center', justifyContent: 'center', mt: 0.25 }}>
+                <Typography variant="caption" fontWeight={700} sx={{ color: '#fff', fontSize: '0.78rem' }}>{format(d, 'd')}</Typography>
+              </Box>
+            ) : (
+              <Typography variant="body2" fontWeight={500} sx={{ mt: 0.25 }}>{format(d, 'd')}</Typography>
+            )}
+          </Box>
+
+          <Stack spacing={0.4}>
+            {dayEvents.map(e => (
+              <Box
+                key={e.id}
+                onClick={ev => { ev.stopPropagation(); onEventClick(e); }}
+                sx={{
+                  bgcolor: `${colorForCategory(e.category)}22`,
+                  borderLeft: `2px solid ${colorForCategory(e.category)}`,
+                  px: 0.75, py: 0.3,
+                  borderRadius: 0.75,
+                  cursor: 'pointer',
+                  '&:hover': { bgcolor: `${colorForCategory(e.category)}38` },
+                }}
+              >
+                <Typography variant="caption" sx={{ fontSize: '0.6rem', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.3 }}>
+                  {!e.all_day && `${format(parseISO(e.start_time), 'h:mma').replace(':00', '').toLowerCase()} `}
+                  {e.title}
+                </Typography>
+              </Box>
+            ))}
+            {dayTasks.map((t: any) => (
+              <Box
+                key={t.id}
+                sx={{
+                  bgcolor: 'rgba(255,183,77,0.12)',
+                  borderLeft: '2px solid #FFB74D',
+                  px: 0.75, py: 0.3,
+                  borderRadius: 0.75,
+                }}
+              >
+                <Typography variant="caption" sx={{ fontSize: '0.6rem', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.3, color: '#FFB74D' }}>
+                  ✓ {t.title}
+                </Typography>
+              </Box>
+            ))}
+            {dayEvents.length === 0 && dayTasks.length === 0 && (
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.6rem', opacity: 0.5 }}>Free</Typography>
+            )}
+          </Stack>
+        </Box>
+      );
+    })}
+  </Box>
+);
 
 const ScoreDot: React.FC<{ label: string; color: string }> = ({ label, color }) => (
   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.625 }}>
