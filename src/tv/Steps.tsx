@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { C, Row, Empty } from './ui';
 import { useRemote } from './remote';
-import { etDate, logTvEvent } from './useTvState';
+import { TvLocation, DEFAULT_LOCATION, etDate, logTvEvent } from './useTvState';
 
 interface StepProps { userId: string; onAnswered: () => void }
 
@@ -21,15 +21,20 @@ function useFocusList(n: number) {
   return [i, move, reset] as const;
 }
 
+// Action labels for the per-task submenu.
+const TASK_ACTIONS = ['Mark complete', 'Work on today', 'Brief me on this', 'Dyno handles'] as const;
+const WIN = 9; // max visible task rows
+
 // ── My tasks ────────────────────────────────────────────────────────────────
 export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   const [tasks, setTasks] = useState<any[] | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [focus, move] = useFocusList(tasks?.length || 0);
+  const [mode, setMode] = useState<'list' | 'action'>('list');
+  const [listFocus, moveList] = useFocusList(tasks?.length || 0);
+  const [actionFocus, moveAction, resetAction] = useFocusList(TASK_ACTIONS.length);
   const today = etDate();
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('tasks').select('id,title,status,priority,due_date')
+    const { data } = await supabase.from('tasks').select('id,title,status,priority,due_date,tags')
       .eq('user_id', userId).neq('status', 'completed')
       .order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false });
     setTasks(data || []);
@@ -38,37 +43,74 @@ export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
 
   useRemote(async a => {
     if (!tasks) return;
-    const t = tasks[focus];
-    if (a === 'menu' && t) { setPendingDelete(t.id); return; }
-    if (a === 'select' && t) {
-      if (pendingDelete === t.id) {
-        await supabase.from('tasks').delete().eq('id', t.id).eq('user_id', userId);
-        await logTvEvent(userId, 'task_deleted', { id: t.id, title: t.title });
-        setPendingDelete(null); onAnswered(); load(); return;
-      }
-      await supabase.from('tasks').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', t.id).eq('user_id', userId);
-      await logTvEvent(userId, 'task_completed', { id: t.id, title: t.title });
-      onAnswered(); load(); return;
+    if (mode === 'list') {
+      if (a === 'select' && tasks[listFocus]) { resetAction(); setMode('action'); return; }
+      moveList(a);
+      return;
     }
-    setPendingDelete(null);
-    move(a);
+    // action submenu
+    if (a === 'back') { setMode('list'); return; }
+    if (a === 'select') {
+      const t = tasks[listFocus];
+      if (!t) { setMode('list'); return; }
+      switch (actionFocus) {
+        case 0: // complete
+          await supabase.from('tasks').update({ status: 'completed', completed_at: new Date().toISOString() }).eq('id', t.id).eq('user_id', userId);
+          await logTvEvent(userId, 'task_completed', { id: t.id, title: t.title });
+          break;
+        case 1: // work on today
+          await supabase.from('tasks').update({ due_date: today }).eq('id', t.id).eq('user_id', userId);
+          await logTvEvent(userId, 'task_work_today', { id: t.id, title: t.title });
+          break;
+        case 2: // brief me
+          await logTvEvent(userId, 'task_brief_requested', { id: t.id, title: t.title });
+          break;
+        case 3: { // dyno handles — add 'dyno' tag
+          const cur = Array.isArray(t.tags) ? t.tags : [];
+          const next = cur.includes('dyno') ? cur : [...cur, 'dyno'];
+          await supabase.from('tasks').update({ tags: next }).eq('id', t.id).eq('user_id', userId);
+          await logTvEvent(userId, 'task_dyno_assigned', { id: t.id, title: t.title });
+          break;
+        }
+      }
+      onAnswered(); load(); setMode('list');
+      return;
+    }
+    moveAction(a);
   });
 
   if (!tasks) return <Empty>Loading tasks…</Empty>;
-  if (!tasks.length) return <Empty>No open tasks 🎉<div style={{ fontSize: 26, marginTop: 12 }}>To add one, tell Dyno: “add task …”</div></Empty>;
+  if (!tasks.length) return <Empty>No open tasks 🎉<div style={{ fontSize: 26, marginTop: 12 }}>Tell Dyno: "add task …"</div></Empty>;
+
+  if (mode === 'action') {
+    const t = tasks[listFocus];
+    return (
+      <div>
+        <div style={{ fontSize: 38, fontWeight: 600, marginBottom: 20 }}>{t?.title}</div>
+        {TASK_ACTIONS.map((label, k) => <Row key={label} focused={k === actionFocus}>{label}</Row>)}
+        <div style={{ fontSize: 24, color: C.dim, marginTop: 8 }}>↑↓ · Select = do it · Back = cancel</div>
+      </div>
+    );
+  }
+
+  const offset = Math.max(0, Math.min(listFocus - 3, tasks.length - WIN));
+  const visible = tasks.slice(offset, offset + WIN);
   return (
     <div>
-      {tasks.slice(0, 8).map((t, k) => {
+      {visible.map((t, k) => {
+        const absIdx = offset + k;
+        const isDyno = Array.isArray(t.tags) && t.tags.includes('dyno');
         const overdue = t.due_date && t.due_date < today;
         const dueToday = t.due_date === today;
         return (
-          <Row key={t.id} focused={k === focus}
-            right={pendingDelete === t.id ? <span style={{ color: C.bad }}>Select = delete</span> : overdue ? <span style={{ color: C.bad }}>overdue</span> : dueToday ? <span style={{ color: C.warn }}>today</span> : t.due_date || ''}>
-            ○ {t.title}
+          <Row key={t.id} focused={absIdx === listFocus}
+            right={overdue ? <span style={{ color: C.bad }}>overdue</span> : dueToday ? <span style={{ color: C.warn }}>today</span> : t.due_date || ''}>
+            <span style={{ fontSize: 20, color: isDyno ? C.accent : C.dim, marginRight: 10 }}>{isDyno ? 'DYNO' : 'YOU'}</span>{t.title}
           </Row>
         );
       })}
-      <div style={{ fontSize: 24, color: C.dim, marginTop: 8 }}>Select = done · Menu = delete · To add one, tell Dyno “add task …”</div>
+      {tasks.length > WIN && <div style={{ fontSize: 24, color: C.dim, textAlign: 'center', marginTop: 4 }}>{listFocus + 1} / {tasks.length}</div>}
+      <div style={{ fontSize: 24, color: C.dim, marginTop: 8 }}>↑↓ navigate · Select = actions · → next</div>
     </div>
   );
 };
@@ -262,6 +304,95 @@ export const QuestionsStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
         {q.options.map((o, k) => <Row key={o} focused={k === focus}>{o}</Row>)}
       </div>
       <div style={{ fontSize: 24, color: C.dim }}>Question {done + 1} of {queue.length}</div>
+    </div>
+  );
+};
+
+// ── Morning briefing overview ───────────────────────────────────────────────
+const BFWX_ICON = (code: number): string => {
+  if (code === 0) return '☀️';
+  if (code <= 2) return '🌤️';
+  if (code === 3) return '☁️';
+  if (code >= 45 && code <= 48) return '🌫️';
+  if (code >= 51 && code <= 67) return '🌦️';
+  if (code >= 71 && code <= 77) return '❄️';
+  if (code >= 80 && code <= 82) return '🌧️';
+  if (code >= 85 && code <= 86) return '❄️';
+  if (code >= 95) return '⛈️';
+  return '🌡️';
+};
+
+export const BriefingStep: React.FC<StepProps & { location: TvLocation }> = ({ userId, location }) => {
+  const today = etDate();
+  const [wx, setWx] = useState<{ temp: number; code: number; hi: number; lo: number } | null>(null);
+  const [counts, setCounts] = useState<{ tasks: number; overdue: number; events: number } | null>(null);
+  const [checkins, setCheckins] = useState<Record<string, number>>({});
+  const loc = location || DEFAULT_LOCATION;
+
+  useEffect(() => {
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&forecast_days=1`)
+      .then(r => r.json())
+      .then(j => setWx({ temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]) }))
+      .catch(() => {});
+  }, [loc.lat, loc.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    (async () => {
+      const start = today + 'T00:00:00'; const end = today + 'T23:59:59';
+      const [taskRes, evRes, ciRes] = await Promise.all([
+        supabase.from('tasks').select('id,due_date').eq('user_id', userId).neq('status', 'completed'),
+        supabase.from('calendar_events').select('id').eq('user_id', userId).gte('start_time', start).lte('start_time', end),
+        supabase.from('tv_checkins').select('kind,value').eq('user_id', userId).eq('date', today),
+      ]);
+      const tl = taskRes.data || [];
+      setCounts({ tasks: tl.length, overdue: tl.filter((t: any) => t.due_date && t.due_date < today).length, events: (evRes.data || []).length });
+      const ci: Record<string, number> = {};
+      (ciRes.data || []).forEach((r: any) => { if (r.value?.score) ci[r.kind] = r.value.score; });
+      setCheckins(ci);
+    })();
+  }, [userId, today]);
+
+  const ciColor = (kind: string, v: number) => {
+    const goodLow = kind === 'shoulder';
+    const eff = goodLow ? 6 - v : v;
+    return eff >= 4 ? C.good : eff === 3 ? C.warn : C.bad;
+  };
+  const CI_LABELS: Record<string, string> = { shoulder: 'Shoulder', sleep_feel: 'Sleep', energy: 'Energy' };
+
+  return (
+    <div style={{ display: 'flex', gap: 40, height: '100%' }}>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 28, color: C.dim, marginBottom: 16 }}>WEATHER</div>
+        {wx ? (
+          <>
+            <div style={{ fontSize: 90, lineHeight: 1 }}>{BFWX_ICON(wx.code)} {wx.temp}°</div>
+            <div style={{ fontSize: 32, color: C.dim, marginTop: 10 }}>High {wx.hi}° · Low {wx.lo}°</div>
+            <div style={{ fontSize: 28, color: C.dim, marginTop: 6 }}>{loc.name}</div>
+          </>
+        ) : <div style={{ fontSize: 34, color: C.dim }}>Loading…</div>}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 28, color: C.dim, marginBottom: 16 }}>TASKS</div>
+        {counts ? (
+          <>
+            <div style={{ fontSize: 80, fontWeight: 700, lineHeight: 1 }}>{counts.tasks}</div>
+            <div style={{ fontSize: 32, color: C.dim, marginTop: 10 }}>
+              open{counts.overdue > 0 ? <span style={{ color: C.bad }}> · {counts.overdue} overdue</span> : ''}
+            </div>
+            <div style={{ fontSize: 32, marginTop: 16 }}>{counts.events} event{counts.events !== 1 ? 's' : ''} today</div>
+          </>
+        ) : <div style={{ fontSize: 34, color: C.dim }}>Loading…</div>}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 28, color: C.dim, marginBottom: 16 }}>CHECK-INS</div>
+        {Object.keys(checkins).length === 0
+          ? <div style={{ fontSize: 34, color: C.dim }}>Not logged yet</div>
+          : ['shoulder', 'sleep_feel', 'energy'].filter(k => checkins[k]).map(k => (
+            <div key={k} style={{ fontSize: 36, marginBottom: 10 }}>
+              {CI_LABELS[k]} <span style={{ color: ciColor(k, checkins[k]), fontWeight: 600 }}>{checkins[k]}/5</span>
+            </div>
+          ))}
+      </div>
     </div>
   );
 };
