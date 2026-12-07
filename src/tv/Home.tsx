@@ -4,9 +4,12 @@ import { C } from './ui';
 
 interface Props { userId: string }
 
-interface Briefing { title: string; sections: { kind: string; items: string[] }[] }
+interface Briefing {
+  headline: string;
+  body: { sections?: { kind: string; label: string; items: string[] }[] } | null;
+}
 interface Recovery { score: number; band: 'green' | 'yellow' | 'red' }
-interface NetWorth { total_net_worth: number; updated_at: string }
+interface NetWorth { net_worth: number }
 interface Vitals { calories_in: number | null; active_calories: number | null; protein_g: number | null; sleep_hours: number | null }
 interface Task { id: string; title: string; priority: number | null; due_date: string | null }
 interface Insight { observation: string; category: string | null }
@@ -39,14 +42,18 @@ const Clock: React.FC = () => {
     return () => clearInterval(t);
   }, []);
   const time = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York' });
-  const date = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+  const date = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
   return (
-    <div style={{ textAlign: 'right' }}>
-      <div style={{ fontSize: 72, fontWeight: 700, lineHeight: 1, color: C.text }}>{time}</div>
-      <div style={{ fontSize: 24, color: C.dim, marginTop: 4 }}>{date}</div>
+    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+      <div style={{ fontSize: 54, fontWeight: 700, lineHeight: 1, color: C.text }}>{time}</div>
+      <div style={{ fontSize: 16, color: C.dim, marginTop: 4 }}>{date}</div>
     </div>
   );
 };
+
+const Lbl: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ fontSize: 12, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 8, flexShrink: 0 }}>{children}</div>
+);
 
 const Home: React.FC<Props> = ({ userId }) => {
   const [briefing, setBriefing] = useState<Briefing | null>(null);
@@ -59,124 +66,152 @@ const Home: React.FC<Props> = ({ userId }) => {
 
   useEffect(() => {
     (async () => {
-      const [bRes, rRes, nwRes, snRes, vRes, tRes, iRes] = await Promise.all([
-        supabase.from('briefings').select('title,sections').eq('kind', 'morning').order('created_at', { ascending: false }).limit(1).single(),
+      const [bRes, rRes, nwRes, snRes, dvRes, tRes, iRes, mRes, slRes] = await Promise.all([
+        supabase.from('agent_briefings').select('headline,body').eq('kind', 'morning').order('for_date', { ascending: false }).limit(1).single(),
         supabase.from('recovery_scores').select('score,band').order('date', { ascending: false }).limit(1).single(),
-        supabase.from('current_net_worth').select('total_net_worth,updated_at').limit(1).single(),
-        supabase.from('net_worth_snapshots').select('total_net_worth').gte('snapshot_date', lastMonthStart()).order('snapshot_date', { ascending: true }).limit(1).single(),
-        supabase.from('daily_vitals').select('calories_in,active_calories,protein_g,sleep_hours').eq('date', yesterday()).eq('user_id', userId).single(),
-        supabase.from('tasks').select('id,title,priority,due_date').eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled').order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false }).limit(5),
-        supabase.from('agent_observations').select('observation,category').order('created_at', { ascending: false }).limit(3),
+        supabase.from('current_net_worth').select('net_worth').limit(1).single(),
+        supabase.from('net_worth_snapshots').select('net_worth').gte('date', lastMonthStart()).order('date', { ascending: true }).limit(1).single(),
+        supabase.from('daily_vitals').select('calories_active').eq('date', yesterday()).eq('user_id', userId).single(),
+        supabase.from('tasks').select('id,title,priority,due_date').eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled').order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false }).limit(4),
+        supabase.from('agent_observations').select('observation,category').order('created_at', { ascending: false }).limit(2),
+        supabase.from('meals').select('calories,protein_g').eq('date', yesterday()).eq('user_id', userId),
+        supabase.from('sleep').select('hours').eq('date', yesterday()).eq('user_id', userId).limit(1).single(),
       ]);
 
       if (bRes.data) setBriefing(bRes.data as Briefing);
       if (rRes.data) setRecovery(rRes.data as Recovery);
       if (nwRes.data) {
         setNetWorth(nwRes.data as NetWorth);
-        if (snRes.data) setNetWorthDelta((nwRes.data as NetWorth).total_net_worth - (snRes.data as { total_net_worth: number }).total_net_worth);
+        if (snRes.data) setNetWorthDelta((nwRes.data as NetWorth).net_worth - (snRes.data as { net_worth: number }).net_worth);
       }
-      if (vRes.data) setVitals(vRes.data as Vitals);
+      const activeCals = (dvRes.data as any)?.calories_active ?? null;
+      const totalCals = mRes.data ? Math.round(mRes.data.reduce((s: number, r: any) => s + (r.calories || 0), 0)) : null;
+      const totalProtein = mRes.data ? Math.round(mRes.data.reduce((s: number, r: any) => s + (r.protein_g || 0), 0)) : null;
+      const sleepHours = (slRes.data as any)?.hours ?? null;
+      setVitals({ calories_in: totalCals, active_calories: activeCals, protein_g: totalProtein, sleep_hours: sleepHours });
       if (tRes.data) setTasks(tRes.data as Task[]);
       if (iRes.data) setInsights(iRes.data as Insight[]);
     })();
   }, [userId]);
 
-  const briefingHighlight = briefing?.sections?.find(s => s.items?.length)?.items?.[0] ?? null;
+  // Extract up to 2 string items from the first section for the header preview
+  const briefingItems: string[] = [];
+  if (briefing?.body?.sections) {
+    for (const sec of briefing.body.sections) {
+      for (const item of sec.items) {
+        if (typeof item === 'string') briefingItems.push(item);
+        if (briefingItems.length >= 2) break;
+      }
+      if (briefingItems.length >= 2) break;
+    }
+  }
 
   const bandColor = recovery ? (BAND_COLOR[recovery.band] ?? C.dim) : C.dim;
+  const panel = (extra?: React.CSSProperties): React.CSSProperties => ({
+    background: C.panel, borderRadius: 14, padding: '14px 18px', ...extra,
+  });
 
   return (
-    <div style={{ position: 'absolute', inset: 0, background: C.bg, color: C.text, fontFamily: 'Roboto, system-ui, sans-serif', display: 'flex', flexDirection: 'column', padding: '36px 48px', gap: 28, overflow: 'hidden' }}>
+    <div style={{
+      position: 'absolute', inset: 0,
+      background: C.bg, color: C.text,
+      fontFamily: 'Roboto, system-ui, sans-serif',
+      display: 'grid',
+      gridTemplateAreas: `"header header header header" "recovery networth yesterday tasks" "insights insights insights tasks"`,
+      gridTemplateColumns: '1fr 1fr 1fr 1.3fr',
+      gridTemplateRows: 'auto 1fr 1fr',
+      gap: 12,
+      padding: '18px 24px',
+      boxSizing: 'border-box',
+    }}>
 
-      {/* TOP: Briefing + Clock */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 40, flexShrink: 0, background: C.panel, borderRadius: 20, padding: '28px 36px' }}>
+      {/* Header */}
+      <div style={panel({ gridArea: 'header', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 32 })}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 20, color: C.accent, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 8 }}>Morning Briefing</div>
-          <div style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1.2, marginBottom: briefingHighlight ? 12 : 0 }}>
-            {briefing?.title ?? 'Loading…'}
+          <div style={{ fontSize: 12, color: C.accent, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 6 }}>Morning Briefing</div>
+          <div style={{ fontSize: 28, fontWeight: 700, color: C.text, lineHeight: 1.3, marginBottom: briefingItems.length ? 8 : 0 }}>
+            {briefing?.headline ?? 'Loading…'}
           </div>
-          {briefingHighlight && (
-            <div style={{ fontSize: 24, color: C.dim, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-              • {briefingHighlight}
+          {briefingItems.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {briefingItems.map((item, i) => (
+                <div key={i} style={{ fontSize: 15, color: C.dim, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  · {item}
+                </div>
+              ))}
             </div>
           )}
         </div>
         <Clock />
       </div>
 
-      {/* MIDDLE: Three stat panels */}
-      <div style={{ display: 'flex', gap: 24, flexShrink: 0 }}>
-        {/* Recovery */}
-        <div style={{ flex: 1, background: C.panel, borderRadius: 20, padding: '24px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <div style={{ fontSize: 20, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5 }}>Recovery</div>
-          <div style={{ fontSize: 80, fontWeight: 800, color: bandColor, lineHeight: 1 }}>{recovery?.score ?? '—'}</div>
-          <div style={{ fontSize: 24, color: bandColor, fontWeight: 600, textTransform: 'capitalize' }}>{recovery?.band ?? '—'}</div>
-        </div>
+      {/* Recovery */}
+      <div style={panel({ gridArea: 'recovery', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 })}>
+        <Lbl>Recovery</Lbl>
+        <div style={{ fontSize: 64, fontWeight: 800, color: bandColor, lineHeight: 1 }}>{recovery?.score ?? '—'}</div>
+        <div style={{ fontSize: 16, color: bandColor, fontWeight: 600, textTransform: 'capitalize' }}>{recovery?.band ?? '—'}</div>
+      </div>
 
-        {/* Net Worth */}
-        <div style={{ flex: 1, background: C.panel, borderRadius: 20, padding: '24px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-          <div style={{ fontSize: 20, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5 }}>Net Worth</div>
-          <div style={{ fontSize: 64, fontWeight: 800, color: C.text, lineHeight: 1 }}>{netWorth ? fmtMoney(netWorth.total_net_worth) : '—'}</div>
-          {netWorthDelta !== null && (
-            <div style={{ fontSize: 24, color: netWorthDelta >= 0 ? C.good : C.bad, fontWeight: 600 }}>
-              {netWorthDelta >= 0 ? '+' : ''}{fmtMoney(netWorthDelta)} vs last month
-            </div>
-          )}
-        </div>
+      {/* Net Worth */}
+      <div style={panel({ gridArea: 'networth', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 })}>
+        <Lbl>Net Worth</Lbl>
+        <div style={{ fontSize: 48, fontWeight: 800, color: C.text, lineHeight: 1 }}>{netWorth ? fmtMoney(netWorth.net_worth) : '—'}</div>
+        {netWorthDelta !== null && (
+          <div style={{ fontSize: 15, color: netWorthDelta >= 0 ? C.good : C.bad, fontWeight: 600 }}>
+            {netWorthDelta >= 0 ? '+' : ''}{fmtMoney(netWorthDelta)} mo
+          </div>
+        )}
+      </div>
 
-        {/* Yesterday */}
-        <div style={{ flex: 1, background: C.panel, borderRadius: 20, padding: '24px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          <div style={{ fontSize: 20, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5 }}>Yesterday</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 32px', textAlign: 'center' }}>
-            <div>
-              <div style={{ fontSize: 36, fontWeight: 700, color: C.text }}>{vitals?.calories_in ?? '—'}</div>
-              <div style={{ fontSize: 20, color: C.dim }}>cal in</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 36, fontWeight: 700, color: C.text }}>{vitals?.active_calories ?? '—'}</div>
-              <div style={{ fontSize: 20, color: C.dim }}>active cal</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 36, fontWeight: 700, color: C.text }}>{vitals?.protein_g != null ? `${vitals.protein_g}g` : '—'}</div>
-              <div style={{ fontSize: 20, color: C.dim }}>protein</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 36, fontWeight: 700, color: C.text }}>{vitals?.sleep_hours != null ? `${vitals.sleep_hours}h` : '—'}</div>
-              <div style={{ fontSize: 20, color: C.dim }}>sleep</div>
-            </div>
+      {/* Yesterday */}
+      <div style={panel({ gridArea: 'yesterday', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 })}>
+        <Lbl>Yesterday</Lbl>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 20px', textAlign: 'center', width: '100%' }}>
+          <div>
+            <div style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1 }}>{vitals?.calories_in ?? '—'}</div>
+            <div style={{ fontSize: 12, color: C.dim }}>cal in</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1 }}>{vitals?.protein_g != null ? `${vitals.protein_g}g` : '—'}</div>
+            <div style={{ fontSize: 12, color: C.dim }}>protein</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1 }}>{vitals?.sleep_hours != null ? `${vitals.sleep_hours}h` : '—'}</div>
+            <div style={{ fontSize: 12, color: C.dim }}>sleep</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 36, fontWeight: 700, color: C.text, lineHeight: 1 }}>{vitals?.active_calories ?? '—'}</div>
+            <div style={{ fontSize: 12, color: C.dim }}>active cal</div>
           </div>
         </div>
       </div>
 
-      {/* BOTTOM: Tasks + Insights */}
-      <div style={{ flex: 1, display: 'flex', gap: 24, minHeight: 0 }}>
-        {/* Tasks */}
-        <div style={{ flex: 1, background: C.panel, borderRadius: 20, padding: '24px 32px', display: 'flex', flexDirection: 'column', gap: 12, overflow: 'hidden' }}>
-          <div style={{ fontSize: 20, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5, flexShrink: 0 }}>Tasks</div>
-          {tasks.length === 0 ? (
-            <div style={{ fontSize: 28, color: C.dim, margin: 'auto' }}>No open tasks</div>
-          ) : tasks.map(t => (
-            <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.panel2}` }}>
-              <div style={{ width: 10, height: 10, borderRadius: 5, background: t.priority != null && t.priority <= 1 ? C.bad : t.priority === 2 ? C.warn : C.dim, flexShrink: 0 }} />
-              <div style={{ fontSize: 26, color: C.text, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</div>
-              {t.due_date && <div style={{ fontSize: 20, color: C.dim, flexShrink: 0 }}>{t.due_date}</div>}
-            </div>
-          ))}
-        </div>
-
-        {/* Insights */}
-        <div style={{ flex: 1, background: C.panel, borderRadius: 20, padding: '24px 32px', display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
-          <div style={{ fontSize: 20, color: C.dim, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1.5, flexShrink: 0 }}>Insights</div>
-          {insights.length === 0 ? (
-            <div style={{ fontSize: 28, color: C.dim, margin: 'auto' }}>No insights yet</div>
-          ) : insights.map((ins, i) => (
-            <div key={i} style={{ padding: '14px 0', borderBottom: i < insights.length - 1 ? `1px solid ${C.panel2}` : undefined }}>
-              {ins.category && <div style={{ fontSize: 18, color: C.accent, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 6 }}>{ins.category}</div>}
-              <div style={{ fontSize: 24, color: C.text, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{ins.observation}</div>
-            </div>
-          ))}
-        </div>
+      {/* Tasks — spans rows 2+3 */}
+      <div style={panel({ gridArea: 'tasks', display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden' })}>
+        <Lbl>Tasks</Lbl>
+        {tasks.length === 0 ? (
+          <div style={{ fontSize: 18, color: C.dim, margin: 'auto' }}>No open tasks</div>
+        ) : tasks.map(t => (
+          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: `1px solid ${C.panel2}` }}>
+            <div style={{ width: 8, height: 8, borderRadius: 4, flexShrink: 0, background: t.priority != null && t.priority <= 1 ? C.bad : t.priority === 2 ? C.warn : C.dim }} />
+            <div style={{ fontSize: 18, color: C.text, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</div>
+          </div>
+        ))}
       </div>
+
+      {/* Insights */}
+      <div style={panel({ gridArea: 'insights', display: 'flex', flexDirection: 'column', gap: 8, overflow: 'hidden' })}>
+        <Lbl>Insights</Lbl>
+        {insights.length === 0 ? (
+          <div style={{ fontSize: 18, color: C.dim }}>No insights yet</div>
+        ) : insights.map((ins, i) => (
+          <div key={i} style={{ paddingBottom: i < insights.length - 1 ? 8 : 0, borderBottom: i < insights.length - 1 ? `1px solid ${C.panel2}` : undefined }}>
+            {ins.category && <div style={{ fontSize: 11, color: C.accent, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 2 }}>{ins.category}</div>}
+            <div style={{ fontSize: 18, color: C.text, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' } as React.CSSProperties}>{ins.observation}</div>
+          </div>
+        ))}
+      </div>
+
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import { useSupabase } from './useSupabase';
 
-export type BriefingSectionKind = 'highlight' | 'list' | 'wins' | 'missed' | 'preview' | 'note' | 'asks';
+export type BriefingSectionKind = 'highlight' | 'list' | 'wins' | 'missed' | 'preview' | 'note' | 'asks' | 'planned' | 'doing' | 'todo' | 'my_focus' | 'dyno_focus' | 'calendar' | 'weather' | 'reminders' | 'if_time';
 
 export interface BriefingAsk {
   agent: string;
@@ -12,6 +12,7 @@ export interface BriefingSection {
   kind: BriefingSectionKind;
   label: string;
   items: (string | BriefingAsk)[];
+  summary?: string;
 }
 
 export interface BriefingBody {

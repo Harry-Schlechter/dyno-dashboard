@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Screen, Dots, Empty, C } from './ui';
 import { useRemote } from './remote';
-import { TvLocation, logTvEvent } from './useTvState';
+import { TvLocation, logTvEvent, etDate } from './useTvState';
+import { supabase } from '../lib/supabase';
 import WeatherStep from './Weather';
 import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, QuestionsStep, JournalStep } from './Steps';
 
@@ -31,6 +32,27 @@ const Morning: React.FC<Props> = ({ userId, location, initialStep, onFinish }) =
       if (i > 0) setI(i - 1); else if (a === 'back') onFinish();
     } else if (a === 'select' && STEPS[i].key === 'done') {
       await logTvEvent(userId, 'morning_flow_completed', { answered: answered.current });
+
+      // Write completion to morning_flow_sessions (table must exist: see /Users/dyno/openclaw/bin/sql/morning_flow_sessions.sql)
+      try {
+        await supabase.from('morning_flow_sessions').upsert(
+          { user_id: userId, date: etDate(), status: 'complete', completed_at: new Date().toISOString(), flow_data: { answered: answered.current } },
+          { onConflict: 'user_id,date' },
+        );
+      } catch (_) {}
+
+      // Queue post-flow analysis agent task
+      try {
+        await (supabase as any).from('agent_task_queue').insert({
+          user_id: userId,
+          requesting_agent: 'tv',
+          assignee_agent: 'general',
+          intent: 'action',
+          prompt: `Morning flow completed for ${etDate()}. Analyze today's check-in data (tv_checkins, tasks, calendar_events) and generate a structured daily briefing. Write to agent_briefings (kind=morning, for_date=${etDate()}) with sections: headline, weather, calendar, my_focus (task_ids + summary), dyno_focus (task_ids + summary), reminders, if_time. Also append a permanent summary to journal_entries (type=daily_summary, date=${etDate()}).`,
+          status: 'pending',
+        });
+      } catch (_) {}
+
       onFinish();
     }
   });
