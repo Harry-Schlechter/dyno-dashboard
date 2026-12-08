@@ -1,18 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import BriefingCard from '../components/home/BriefingCard';
 import RecoveryRing from '../components/home/RecoveryRing';
 import NetWorthWidget from '../components/home/NetWorthWidget';
 import YesterdayAndAveragesWidget from '../components/home/YesterdayAndAveragesWidget';
 import StreakBadges from '../components/home/StreakBadges';
 import AddTaskWidget from '../components/home/AddTaskWidget';
-import { etNow } from '../lib/et';
+import { etNow, etToday } from '../lib/et';
+import { supabase } from '../lib/supabase';
 import { C } from './ui';
 
 const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
   const [now, setNow] = useState(etNow());
+  const [refreshKey, setRefreshKey] = useState(0);
+  const lastBriefingRef = useRef<string | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(etNow()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Poll for new briefings — force remount when a new one lands
+  useEffect(() => {
+    const today = etToday();
+    const poll = async () => {
+      const { data } = await supabase.from('agent_briefings')
+        .select('generated_at')
+        .eq('for_date', today)
+        .order('generated_at', { ascending: false })
+        .limit(1);
+      const latest = data?.[0]?.generated_at;
+      if (latest && lastBriefingRef.current && latest !== lastBriefingRef.current) {
+        setRefreshKey(k => k + 1);
+      }
+      if (latest) lastBriefingRef.current = latest;
+    };
+    poll();
+    const t = setInterval(poll, 30_000);
     return () => clearInterval(t);
   }, []);
 
@@ -27,7 +50,7 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
   });
 
   return (
-    <div style={{
+    <div key={refreshKey} style={{
       width: 1920, height: 1080,
       background: C.bg, color: C.text,
       display: 'flex', flexDirection: 'column',
