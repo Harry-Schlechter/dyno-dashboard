@@ -72,7 +72,7 @@ const Home: React.FC<Props> = ({ userId }) => {
         supabase.from('current_net_worth').select('net_worth').limit(1).single(),
         supabase.from('net_worth_snapshots').select('net_worth').gte('date', lastMonthStart()).order('date', { ascending: true }).limit(1).single(),
         supabase.from('daily_vitals').select('calories_active').eq('date', yesterday()).eq('user_id', userId).single(),
-        supabase.from('tasks').select('id,title,priority,due_date').eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled').order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false }).limit(4),
+        supabase.from('tasks').select('id,title,priority,due_date').eq('user_id', userId).in('status', ['pending', 'blocked']).order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false }).limit(4),
         supabase.from('agent_observations').select('observation,category').order('created_at', { ascending: false }).limit(2),
         supabase.from('meals').select('calories,protein_g').eq('date', yesterday()).eq('user_id', userId),
         supabase.from('sleep').select('hours').eq('date', yesterday()).eq('user_id', userId).limit(1).single(),

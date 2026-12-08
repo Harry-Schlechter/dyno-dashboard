@@ -6,7 +6,7 @@ export interface Task {
   id: string;
   title: string;
   description: string | null;
-  status: 'pending' | 'blocked' | 'completed' | 'cancelled';
+  status: 'pending' | 'blocked' | 'completed' | 'cancelled' | 'archived';
   assignee: 'dyno' | 'harry';
   detail_path: string | null;
   priority: 1 | 2 | 3;
