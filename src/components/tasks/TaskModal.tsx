@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField,
   MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography, Alert,
+  useMediaQuery, useTheme,
 } from '@mui/material';
 import { Task, TaskPatch } from '../../hooks/useTasks';
 
@@ -28,6 +29,8 @@ interface TaskModalProps {
 
 const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, addTask, updateTask }) => {
   const isEdit = !!task;
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const [title, setTitle] = useState('');
   const [assignee, setAssignee] = useState<Assignee>('harry');
   const [priority, setPriority] = useState<Priority>(2);
@@ -87,7 +90,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
   };
 
   return (
-    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={fullScreen}>
       <DialogTitle sx={{ fontWeight: 700 }}>{isEdit ? 'Edit task' : 'Add task'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
@@ -119,6 +122,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
               label="Priority"
               value={priority}
               onChange={(e) => setPriority(Number(e.target.value) as Priority)}
+              fullWidth
               sx={{ flex: 1 }}
             >
               <MenuItem value={1}>High</MenuItem>
@@ -133,7 +137,8 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              sx={{ flex: 1 }}
+              fullWidth
+              sx={{ flex: 1, '& input': { minHeight: '1.4375em' } }}
             />
             {isEdit && (
               <TextField
@@ -141,6 +146,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
                 label="Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as Status)}
+                fullWidth
                 sx={{ flex: 1 }}
               >
                 <MenuItem value="pending">Pending</MenuItem>

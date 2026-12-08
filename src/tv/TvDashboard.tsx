@@ -71,7 +71,7 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
             <BriefingCard />
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <AddTaskWidget />
+            <AddTaskWidget readOnly />
           </div>
         </div>
         {/* Right column: stacked 3 widgets ~45% */}
