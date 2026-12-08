@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField,
   MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography, Alert,
+  useMediaQuery, useTheme,
 } from '@mui/material';
+import { Check } from '@mui/icons-material';
 import { Task, TaskPatch } from '../../hooks/useTasks';
 
 type Assignee = 'harry' | 'dyno';
@@ -28,6 +30,8 @@ interface TaskModalProps {
 
 const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, addTask, updateTask }) => {
   const isEdit = !!task;
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const [title, setTitle] = useState('');
   const [assignee, setAssignee] = useState<Assignee>('harry');
   const [priority, setPriority] = useState<Priority>(2);
@@ -59,7 +63,6 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
     if (task) {
       const patch: TaskPatch = {
         title: title.trim(),
-        assignee,
         priority,
         due_date: dueDate || null,
         status,
@@ -86,22 +89,72 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
     onSaved();
   };
 
+  const runAction = async (patch: TaskPatch) => {
+    if (!task || saving) return;
+    setSaving(true);
+    setError(null);
+    const err = await updateTask(task.id, patch);
+    setSaving(false);
+    if (err) {
+      setError(err.message || 'Failed to update task');
+      return;
+    }
+    onSaved();
+  };
+
+  const markComplete = () => runAction({ status: 'completed', completed_at: new Date().toISOString() });
+  const assignTo = (a: Assignee) => runAction({ assignee: a });
+
+  const assignSx = (current: boolean) => ({
+    textTransform: 'none', minHeight: 40, flex: '1 1 auto',
+    ...(current && { '&.Mui-disabled': { bgcolor: 'primary.main', color: 'primary.contrastText', opacity: 0.6 } }),
+  } as const);
+
   return (
-    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={fullScreen}>
       <DialogTitle sx={{ fontWeight: 700 }}>{isEdit ? 'Edit task' : 'Add task'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
+          {isEdit && (
+            <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+              <Button
+                variant="outlined"
+                color="success"
+                onClick={markComplete}
+                disabled={saving}
+                sx={{ textTransform: 'none', minHeight: 40, flex: '1 1 auto' }}
+              >
+                Mark complete
+              </Button>
+              {(['dyno', 'harry'] as const).map(a => {
+                const current = task?.assignee === a;
+                return (
+                  <Button
+                    key={a}
+                    variant={current ? 'contained' : 'outlined'}
+                    onClick={() => assignTo(a)}
+                    disabled={saving || current}
+                    aria-pressed={current}
+                    startIcon={current ? <Check /> : undefined}
+                    sx={assignSx(current)}
+                  >
+                    Assign to {a === 'dyno' ? 'Dyno' : 'Harry'}
+                  </Button>
+                );
+              })}
+            </Stack>
+          )}
           <TextField
             label="Title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSubmit(); } }}
-            autoFocus
+            autoFocus={!isEdit}
             required
             fullWidth
           />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <Stack spacing={0.5} sx={{ flex: 1 }}>
+            {!isEdit && <Stack spacing={0.5} sx={{ flex: 1 }}>
               <Typography variant="caption" color="text.secondary">Assignee</Typography>
               <ToggleButtonGroup
                 value={assignee}
@@ -113,12 +166,13 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
                 <ToggleButton value="harry">Harry</ToggleButton>
                 <ToggleButton value="dyno">Dyno</ToggleButton>
               </ToggleButtonGroup>
-            </Stack>
+            </Stack>}
             <TextField
               select
               label="Priority"
               value={priority}
               onChange={(e) => setPriority(Number(e.target.value) as Priority)}
+              fullWidth
               sx={{ flex: 1 }}
             >
               <MenuItem value={1}>High</MenuItem>
@@ -133,7 +187,8 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              sx={{ flex: 1 }}
+              fullWidth
+              sx={{ flex: 1, '& input': { minHeight: '1.4375em' } }}
             />
             {isEdit && (
               <TextField
@@ -141,6 +196,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
                 label="Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as Status)}
+                fullWidth
                 sx={{ flex: 1 }}
               >
                 <MenuItem value="pending">Pending</MenuItem>

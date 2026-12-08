@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { C, Row, Empty } from './ui';
 import { useRemote } from './remote';
+import TaskRow, { TaskGrid } from '../components/tasks/TaskRow';
 import { TvLocation, DEFAULT_LOCATION, etDate, logTvEvent } from './useTvState';
 
 interface StepProps { userId: string; onAnswered: () => void }
@@ -22,8 +23,7 @@ function useFocusList(n: number) {
 }
 
 // Action labels for the per-task submenu.
-const TASK_ACTIONS = ['Mark complete', 'Work on today', 'Brief me on this', 'Dyno handles'] as const;
-const WIN = 9; // max visible task rows
+const TASK_ACTIONS = ['Mark complete', 'Work on today', 'Brief me on this', 'Dyno handles', 'Assign to Harry'] as const;
 
 // ── My tasks ────────────────────────────────────────────────────────────────
 export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
@@ -32,14 +32,21 @@ export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
   const [listFocus, moveList] = useFocusList(tasks?.length || 0);
   const [actionFocus, moveAction, resetAction] = useFocusList(TASK_ACTIONS.length);
   const today = etDate();
+  const listRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('tasks').select('id,title,status,priority,due_date,tags')
+    const { data } = await supabase.from('tasks').select('id,title,status,priority,due_date,tags,assignee')
       .eq('user_id', userId).neq('status', 'completed').neq('status', 'cancelled')
       .order('priority', { ascending: true }).order('due_date', { ascending: true, nullsFirst: false });
     setTasks(data || []);
   }, [userId]);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const t = tasks?.[listFocus];
+    if (!t || mode !== 'list') return;
+    listRef.current?.querySelector(`[data-task-id="${t.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [tasks, listFocus, mode]);
 
   useRemote(async a => {
     if (!tasks) return;
@@ -65,13 +72,14 @@ export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
         case 2: // brief me
           await logTvEvent(userId, 'task_brief_requested', { id: t.id, title: t.title });
           break;
-        case 3: { // dyno handles — add 'dyno' tag
-          const cur = Array.isArray(t.tags) ? t.tags : [];
-          const next = cur.includes('dyno') ? cur : [...cur, 'dyno'];
-          await supabase.from('tasks').update({ tags: next }).eq('id', t.id).eq('user_id', userId);
+        case 3: // dyno handles
+          await supabase.from('tasks').update({ assignee: 'dyno' }).eq('id', t.id).eq('user_id', userId);
           await logTvEvent(userId, 'task_dyno_assigned', { id: t.id, title: t.title });
           break;
-        }
+        case 4: // assign to harry
+          await supabase.from('tasks').update({ assignee: 'harry' }).eq('id', t.id).eq('user_id', userId);
+          await logTvEvent(userId, 'task_harry_assigned', { id: t.id, title: t.title });
+          break;
       }
       onAnswered(); load(); setMode('list');
       return;
@@ -93,23 +101,13 @@ export const TasksStep: React.FC<StepProps> = ({ userId, onAnswered }) => {
     );
   }
 
-  const offset = Math.max(0, Math.min(listFocus - 3, tasks.length - WIN));
-  const visible = tasks.slice(offset, offset + WIN);
   return (
-    <div>
-      {visible.map((t, k) => {
-        const absIdx = offset + k;
-        const isDyno = Array.isArray(t.tags) && t.tags.includes('dyno');
-        const overdue = t.due_date && t.due_date < today;
-        const dueToday = t.due_date === today;
-        return (
-          <Row key={t.id} focused={absIdx === listFocus}
-            right={overdue ? <span style={{ color: C.bad }}>overdue</span> : dueToday ? <span style={{ color: C.warn }}>today</span> : t.due_date || ''}>
-            <span style={{ fontSize: 20, color: isDyno ? C.accent : C.dim, marginRight: 10 }}>{isDyno ? 'DYNO' : 'YOU'}</span>{t.title}
-          </Row>
-        );
-      })}
-      {tasks.length > WIN && <div style={{ fontSize: 24, color: C.dim, textAlign: 'center', marginTop: 4 }}>{listFocus + 1} / {tasks.length}</div>}
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <TaskGrid count={tasks.length}>
+          {tasks.map((t, k) => <TaskRow key={t.id} task={t} density="tv" focused={k === listFocus} />)}
+        </TaskGrid>
+      </div>
       <div style={{ fontSize: 24, color: C.dim, marginTop: 8 }}>↑↓ navigate · Select = actions · → next</div>
     </div>
   );
