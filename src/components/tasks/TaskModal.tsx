@@ -4,6 +4,7 @@ import {
   MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography, Alert,
   useMediaQuery, useTheme,
 } from '@mui/material';
+import { Check } from '@mui/icons-material';
 import { Task, TaskPatch } from '../../hooks/useTasks';
 
 type Assignee = 'harry' | 'dyno';
@@ -62,7 +63,6 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
     if (task) {
       const patch: TaskPatch = {
         title: title.trim(),
-        assignee,
         priority,
         due_date: dueDate || null,
         status,
@@ -89,22 +89,72 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
     onSaved();
   };
 
+  const runAction = async (patch: TaskPatch) => {
+    if (!task || saving) return;
+    setSaving(true);
+    setError(null);
+    const err = await updateTask(task.id, patch);
+    setSaving(false);
+    if (err) {
+      setError(err.message || 'Failed to update task');
+      return;
+    }
+    onSaved();
+  };
+
+  const markComplete = () => runAction({ status: 'completed', completed_at: new Date().toISOString() });
+  const assignTo = (a: Assignee) => runAction({ assignee: a });
+
+  const assignSx = (current: boolean) => ({
+    textTransform: 'none', minHeight: 40, flex: '1 1 auto',
+    ...(current && { '&.Mui-disabled': { bgcolor: 'primary.main', color: 'primary.contrastText', opacity: 0.6 } }),
+  } as const);
+
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm" fullScreen={fullScreen}>
       <DialogTitle sx={{ fontWeight: 700 }}>{isEdit ? 'Edit task' : 'Add task'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
+          {isEdit && (
+            <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+              <Button
+                variant="outlined"
+                color="success"
+                onClick={markComplete}
+                disabled={saving}
+                sx={{ textTransform: 'none', minHeight: 40, flex: '1 1 auto' }}
+              >
+                Mark complete
+              </Button>
+              {(['dyno', 'harry'] as const).map(a => {
+                const current = task?.assignee === a;
+                return (
+                  <Button
+                    key={a}
+                    variant={current ? 'contained' : 'outlined'}
+                    onClick={() => assignTo(a)}
+                    disabled={saving || current}
+                    aria-pressed={current}
+                    startIcon={current ? <Check /> : undefined}
+                    sx={assignSx(current)}
+                  >
+                    Assign to {a === 'dyno' ? 'Dyno' : 'Harry'}
+                  </Button>
+                );
+              })}
+            </Stack>
+          )}
           <TextField
             label="Title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSubmit(); } }}
-            autoFocus
+            autoFocus={!isEdit}
             required
             fullWidth
           />
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <Stack spacing={0.5} sx={{ flex: 1 }}>
+            {!isEdit && <Stack spacing={0.5} sx={{ flex: 1 }}>
               <Typography variant="caption" color="text.secondary">Assignee</Typography>
               <ToggleButtonGroup
                 value={assignee}
@@ -116,7 +166,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
                 <ToggleButton value="harry">Harry</ToggleButton>
                 <ToggleButton value="dyno">Dyno</ToggleButton>
               </ToggleButtonGroup>
-            </Stack>
+            </Stack>}
             <TextField
               select
               label="Priority"

@@ -65,13 +65,13 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
         display: 'flex', gap: 24,
         overflow: 'hidden',
       }}>
-        {/* Left column: BriefingCard + AddTaskWidget ~55% */}
-        <div style={{ flex: '0 0 55%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
-          <div style={{ flex: '0 0 62%', minHeight: 0, overflow: 'hidden' }}>
+        {/* Left column: BriefingCard + AddTaskWidget ~62% */}
+        <div style={{ flex: '0 0 62%', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
+          <div style={{ flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
             <BriefingCard />
           </div>
-          <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <AddTaskWidget readOnly />
+          <div style={{ flex: '0 0 auto' }}>
+            <AddTaskWidget tv />
           </div>
         </div>
         {/* Right column: stacked 3 widgets ~45% */}
