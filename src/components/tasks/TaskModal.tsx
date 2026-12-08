@@ -203,6 +203,7 @@ const TaskModal: React.FC<TaskModalProps> = ({ open, task, onClose, onSaved, add
                 <MenuItem value="blocked">Blocked</MenuItem>
                 <MenuItem value="completed">Completed</MenuItem>
                 <MenuItem value="cancelled">Cancelled</MenuItem>
+                <MenuItem value="archived">Archived</MenuItem>
               </TextField>
             )}
           </Stack>
