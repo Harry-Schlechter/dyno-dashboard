@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Screen, Dots, Empty, C } from './ui';
 import { TvLocation } from './useTvState';
 import { TodayStep, TasksStep, DynoTasksStep, PlanStep, OpenQuestionsStep } from './Steps';
@@ -17,7 +17,19 @@ const STEPS = [
 ] as const;
 
 const Morning: React.FC<Props> = ({ userId, location, step }) => {
-  const i = Math.min(Math.max(0, Math.floor(step) || 0), STEPS.length - 1);
+  const remote = Math.min(Math.max(0, Math.floor(step) || 0), STEPS.length - 1);
+  const [local, setLocal] = useState<number | null>(null);
+  useEffect(() => { setLocal(null); }, [remote]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const d = e.key === 'ArrowRight' ? 1 : -1;
+      setLocal(prev => Math.min(Math.max((prev ?? remote) + d, 0), STEPS.length - 1));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [remote]);
+  const i = local ?? remote;
   const cur = STEPS[i];
   return (
     <Screen title={cur.title} step={`${i + 1} / ${STEPS.length}`}>
