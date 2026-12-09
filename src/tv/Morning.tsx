@@ -3,7 +3,7 @@ import { Screen, Dots, Empty, C } from './ui';
 import { TvLocation, etDate } from './useTvState';
 import { supabase } from '../lib/supabase';
 import WeatherStep from './Weather';
-import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, JournalStep } from './Steps';
+import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, QuestionsStep, JournalStep } from './Steps';
 
 interface Props { userId: string; location: TvLocation; initialStep?: number; onFinish: () => void }
 
@@ -14,6 +14,7 @@ const STEPS = [
   { key: 'dyno', title: 'Dyno Tasks' },
   { key: 'plan', title: 'Plan' },
   { key: 'checkin', title: 'Check-in' },
+  { key: 'questions', title: 'Questions' },
   { key: 'journal', title: 'Journal' },
   { key: 'done', title: 'All Set' },
 ] as const;
@@ -25,6 +26,7 @@ const SLIDE_MS: Record<string, number> = {
   dyno: 10_000,
   plan: 12_000,
   checkin: 10_000,
+  questions: 14_000,
   journal: 8_000,
   done: 8_000,
 };
@@ -69,6 +71,7 @@ const Morning: React.FC<Props> = ({ userId, location, initialStep, onFinish }) =
         {step.key === 'dyno' && <DynoTasksStep userId={userId} />}
         {step.key === 'plan' && <PlanStep userId={userId} />}
         {step.key === 'checkin' && <CheckInStep userId={userId} />}
+        {step.key === 'questions' && <QuestionsStep userId={userId} />}
         {step.key === 'journal' && <JournalStep userId={userId} />}
         {step.key === 'done' && (
           <Empty>

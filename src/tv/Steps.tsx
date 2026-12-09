@@ -260,6 +260,99 @@ export const CheckInStep: React.FC<{ userId: string }> = ({ userId }) => {
   );
 };
 
+// ── Questions: uncategorized $ + open tasks + Dyno observations ────────────
+
+export const QuestionsStep: React.FC<{ userId: string }> = ({ userId }) => {
+  const [txns, setTxns] = useState<any[] | null>(null);
+  const [tasks, setTasks] = useState<any[] | null>(null);
+  const [obs, setObs] = useState<any[] | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const [txnRes, taskRes, obsRes] = await Promise.all([
+        supabase.from('financial_transactions')
+          .select('name,amount,date,custom_category')
+          .eq('user_id', userId)
+          .or('custom_category.is.null,custom_category.ilike.uncategorized')
+          .order('date', { ascending: false })
+          .limit(10),
+        supabase.from('tasks')
+          .select('id,title,status,priority,due_date,assignee')
+          .eq('user_id', userId)
+          .not('status', 'in', '(completed,cancelled,archived)')
+          .order('priority', { ascending: true })
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .limit(10),
+        supabase.from('agent_observations')
+          .select('title,body,kind,category,created_at,acknowledged_at,dismissed_at,pinned')
+          .eq('user_id', userId)
+          .eq('status', 'active')
+          .is('dismissed_at', null)
+          .order('created_at', { ascending: false })
+          .limit(10),
+      ]);
+      setTxns(txnRes.data || []);
+      setTasks(taskRes.data || []);
+      setObs(obsRes.data || []);
+    })();
+  }, [userId]);
+
+  if (txns === null || tasks === null || obs === null) return <Empty>Loading…</Empty>;
+  if (txns.length === 0 && tasks.length === 0 && obs.length === 0) {
+    return <Empty>Nothing pending — everything is tidy 🎉</Empty>;
+  }
+
+  return (
+    <div style={{ display: 'flex', gap: 24, flex: 1, minHeight: 0 }}>
+      {/* Open Tasks */}
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+        <div style={{ fontSize: 24, color: C.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 4 }}>
+          📋 Open Tasks {tasks.length > 0 ? `(${tasks.length})` : ''}
+        </div>
+        {tasks.length === 0 && <div style={{ fontSize: 26, color: C.dim }}>No open tasks</div>}
+        <TaskGrid count={tasks.length}>
+          {tasks.map(t => <TaskRow key={t.id} task={t} density="tv" focused={false} />)}
+        </TaskGrid>
+      </div>
+
+      {/* Right panel: Transactions + Observations */}
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+        {/* Uncategorized Transactions */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontSize: 24, color: C.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6 }}>
+            🧾 Uncategorized {txns.length > 0 ? `(${txns.length})` : ''}
+          </div>
+          {txns.length === 0 && <div style={{ fontSize: 26, color: C.dim }}>All categorized</div>}
+          {txns.map((t: any, j: number) => (
+            <div key={j} style={{ fontSize: 26, color: C.text, padding: '4px 0', lineHeight: 1.3, display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 12 }}>
+                {t.name || t.description || '(no name)'}
+              </span>
+              <span style={{ color: C.dim, flexShrink: 0 }}>
+                {new Date(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · ${Math.abs(t.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Dyno's Observations */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontSize: 24, color: C.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6 }}>
+            🦕 Observations {obs.length > 0 ? `(${obs.length})` : ''}
+          </div>
+          {obs.length === 0 && <div style={{ fontSize: 26, color: C.dim }}>No pending observations</div>}
+          {obs.map((o: any, j: number) => (
+            <div key={j} style={{ fontSize: 26, color: C.text, padding: '4px 0', lineHeight: 1.3 }}>
+              · {o.title || o.body || o.observation || '(untitled)'}
+              {o.category && <span style={{ color: C.dim, fontSize: 22, marginLeft: 8 }}>[{o.category}]</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // ── Journal ─────────────────────────────────────────────────────────────────
 
 export const JournalStep: React.FC<{ userId: string }> = ({ userId }) => {
