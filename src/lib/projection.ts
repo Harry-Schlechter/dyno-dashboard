@@ -1,6 +1,11 @@
 import { etNow } from './et';
 import { irsLimits } from './irsLimits';
+import { AccountReturns, DEFAULT_WROS_CASH_SLEEVE, Scenario, blendedReturns } from './returnAssumptions';
 // Financial-future projection engine — a life-stage budget allocator.
+//
+// Returns are per-account blended assumptions (lib/returnAssumptions.ts) under a
+// pessimistic / average / optimistic scenario. Nominal, pre-tax, no inflation
+// adjustment, no withdrawals or purchases.
 //
 // Income is FIXED in code (Harry's raise schedule + Sydney's med-career arc).
 // What the user tunes, per LIFE STAGE, is the allocation of net income:
@@ -38,7 +43,15 @@ export interface ProjectionInputs {
   startRoth: number;
   startHSA: number;
   startWROS: number;
-  returnPct: number;                 // annual investment growth (default 7)
+  // Global flat-return override (annual %). When set it replaces every
+  // per-account rate (and drops the WROS cash sleeve), as the old single-rate model did.
+  returnPct?: number | null;
+  scenario?: Scenario;               // which per-account return set to use (default 'average')
+  accountReturns?: AccountReturns;   // explicit per-account rates; defaults to blendedReturns(scenario)
+  wrosCashSleeve?: number;           // WROS cash held constant at the cash rate (default $10k)
+  // Fixed monthly WROS deposit used through WROS_CASE_THROUGH_YM instead of the
+  // leftover-cash math. Omit/null to use the stage cash-flow math throughout.
+  wrosMonthly?: number | null;
   spendInflationPct: number;         // annual spend growth from 2028 (default 5)
   stages: Record<StageKey, StageLevers>;
   // Optional anchor: start the projection FROM this month with the balances above,
@@ -66,6 +79,12 @@ export interface ProjectionResult {
   // per-year audit so the UI can warn if a stage's allocations exceed income
   warnings: string[];
 }
+
+// The fixed-WROS cases (plan target / actual average) govern the "now → residency"
+// stage; from the residency move onward the leftover-cash math takes over.
+// Joint WROS monthly target in the 2026-12-07 plan.
+export const PLAN_WROS_TARGET = 4000;
+export const WROS_CASE_THROUGH_YM: [number, number] = STAGES[0].endYM;
 
 // ── Fixed income assumptions ─────────────────────────────────────────────────
 export const HARRY_BASE_NOW = 165_000;
@@ -131,10 +150,23 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
   const now = etNow();
   const startYear = inp.anchorYM ? inp.anchorYM[0] : now.getFullYear();
   const startMonth = inp.anchorYM ? inp.anchorYM[1] : now.getMonth() + 1;
-  const endYear = 2036;
+  const endYear = 2037;
 
-  let k401 = inp.start401k, roth = inp.startRoth, hsa = inp.startHSA, wros = inp.startWROS;
-  const mReturn = Math.pow(1 + inp.returnPct / 100, 1 / 12) - 1;
+  const flat = inp.returnPct != null;
+  const rates: AccountReturns = flat
+    ? { k401: inp.returnPct!, roth: inp.returnPct!, hsa: inp.returnPct!, wros: inp.returnPct!, cash: inp.returnPct! }
+    : inp.accountReturns ?? blendedReturns(inp.scenario ?? 'average');
+  const mRate = (pct: number) => Math.pow(1 + pct / 100, 1 / 12) - 1;
+  const m401 = mRate(rates.k401), mRoth = mRate(rates.roth), mHsa = mRate(rates.hsa);
+  const mWros = mRate(rates.wros), mCash = mRate(rates.cash);
+
+  let k401 = inp.start401k, roth = inp.startRoth, hsa = inp.startHSA;
+  // WROS = a constant cash sleeve + an invested balance. Sleeve interest and
+  // deposits above the sleeve target are invested; a short sleeve fills first.
+  const sleeveTarget = flat ? 0 : Math.max(0, inp.wrosCashSleeve ?? DEFAULT_WROS_CASH_SLEEVE);
+  let wrosCash = Math.min(sleeveTarget, Math.max(0, inp.startWROS));
+  let wrosInv = inp.startWROS - wrosCash;
+  let wros = inp.startWROS;
   const series: ProjectionResult['series'] = [];
   const monthly: MonthPoint[] = [];
   const milestones: Milestone[] = [];
@@ -172,16 +204,23 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       const preTax = h401 + s401 + hsaM;
       const taxable = Math.max(0, household / 12 - preTax);
       const net = taxable * (1 - effectiveTaxRate(household, y));
-      const wrosContrib = net - spend - roth1M - roth2M;
-      if (wrosContrib < 0 && !seenWarn.has(inp.stages[stageForYM(y, m)] === stage ? stageForYM(y, m) : '')) {
+      const stageWros = net - spend - roth1M - roth2M;
+      const fixedWros = inp.wrosMonthly != null
+        && (y < WROS_CASE_THROUGH_YM[0] || (y === WROS_CASE_THROUGH_YM[0] && m <= WROS_CASE_THROUGH_YM[1]));
+      const wrosContrib = fixedWros ? inp.wrosMonthly! : stageWros;
+      if (!fixedWros && wrosContrib < 0 && !seenWarn.has(inp.stages[stageForYM(y, m)] === stage ? stageForYM(y, m) : '')) {
         const sk = stageForYM(y, m);
         if (!seenWarn.has(sk)) { seenWarn.add(sk); warnings.push(`${sk}: allocations + spending exceed net income (over by ~$${Math.abs(Math.round(wrosContrib))}/mo) — WROS can't go negative, so this stage draws down / is infeasible.`); }
       }
 
-      k401 = k401 * (1 + mReturn) + h401 + s401 + match;
-      hsa = hsa * (1 + mReturn) + hsaM + hsaEmployerM;
-      roth = roth * (1 + mReturn) + roth1M + roth2M;
-      wros = wros * (1 + mReturn) + Math.max(0, wrosContrib);
+      k401 = k401 * (1 + m401) + h401 + s401 + match;
+      hsa = hsa * (1 + mHsa) + hsaM + hsaEmployerM;
+      roth = roth * (1 + mRoth) + roth1M + roth2M;
+      let wrosAdd = Math.max(0, wrosContrib) + wrosCash * mCash;
+      const topUp = Math.max(0, Math.min(wrosAdd, sleeveTarget - wrosCash));
+      wrosCash += topUp; wrosAdd -= topUp;
+      wrosInv = wrosInv * (1 + mWros) + wrosAdd;
+      wros = wrosCash + wrosInv;
 
       monthly.push({
         ym: `${y}-${String(m).padStart(2, '0')}`, year: y, month: m,
@@ -213,4 +252,7 @@ export function defaultStages(): Record<StageKey, StageLevers> {
   };
 }
 
-export const DEFAULT_GLOBALS = { returnPct: 7, spendInflationPct: 5 };
+// returnPct null = use the per-account blended rates (returnAssumptions.ts).
+// The old single flat rate was 7%; it's the starting point if the user overrides.
+export const LEGACY_FLAT_RETURN_PCT = 7;
+export const DEFAULT_GLOBALS: { returnPct: number | null; spendInflationPct: number } = { returnPct: null, spendInflationPct: 5 };

@@ -526,6 +526,7 @@ const FinancesPage: React.FC = () => {
           transactions={transactions}
           accounts={accounts}
           monthlySpending={monthlySpending}
+          holdings={holdings}
         />
       )}
 

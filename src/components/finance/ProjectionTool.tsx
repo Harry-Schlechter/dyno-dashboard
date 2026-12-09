@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   Box, Card, CardContent, Typography, Grid, ToggleButton, ToggleButtonGroup,
-  TextField, Slider, Stack, Chip, Alert, Tabs, Tab, Divider, Collapse, IconButton, Tooltip,
+  TextField, Slider, Stack, Chip, Alert, Tabs, Tab, Divider, Collapse, IconButton, Tooltip, Switch, FormControlLabel,
 } from '@mui/material';
 import { KeyboardArrowRight, KeyboardArrowDown } from '@mui/icons-material';
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
 import {
-  runProjection, defaultStages, DEFAULT_GLOBALS, STAGES, StageKey, StageLevers, Alloc, MonthPoint,
+  runProjection, defaultStages, DEFAULT_GLOBALS, LEGACY_FLAT_RETURN_PCT, PLAN_WROS_TARGET, STAGES, StageKey, StageLevers, Alloc, MonthPoint,
 } from '../../lib/projection';
-import { FinancialAccount } from '../../hooks/useFinances';
+import { SCENARIOS, Scenario } from '../../lib/returnAssumptions';
+import { WrosActual, wrosCashSleeve as liveWrosCashSleeve } from '../../lib/wrosCases';
+import ScenarioProjection, { WrosCase } from './ScenarioProjection';
+import { FinancialAccount, InvestmentHolding } from '../../hooks/useFinances';
 import { useProjectionSnapshots, ProjectionSnapshotRow } from '../../hooks/useProjectionSnapshots';
 
 import { etNow } from '../../lib/et';
@@ -116,7 +119,7 @@ const DeltaCell: React.FC<{ value: number; contrib?: number; plan?: number; isAc
   );
 };
 
-const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }) => {
+const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: InvestmentHolding[]; wrosActual?: WrosActual | null }> = ({ accounts, holdings, wrosActual = null }) => {
   const snaps = useProjectionSnapshots();
 
   // Live starting balances (fallback when no snapshot exists yet).
@@ -133,29 +136,35 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
 
   const [stages, setStages] = useState(defaultStages());
   const [globals, setGlobals] = useState(DEFAULT_GLOBALS);
+  const [wrosCase, setWrosCase] = useState<WrosCase>('target');
+  const cashSleeve = useMemo(() => liveWrosCashSleeve(accounts, holdings), [accounts, holdings]);
+  const wrosMonthly = wrosCase === 'target' ? PLAN_WROS_TARGET : wrosCase === 'actual' && wrosActual ? wrosActual.monthly : null;
   const [tab, setTab] = useState(0);
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
 
   // BASELINE — the locked aspirational plan (default allocations). Drives the
   // top cards + graph + the table's "Plan" column. NOT affected by the sliders.
   const baseline = useMemo(
-    () => runProjection({ ...start, ...DEFAULT_GLOBALS, stages: defaultStages() }),
-    [start],
+    () => runProjection({ ...start, ...DEFAULT_GLOBALS, scenario: 'average', wrosMonthly: PLAN_WROS_TARGET, wrosCashSleeve: cashSleeve, stages: defaultStages() }),
+    [start, cashSleeve],
   );
 
   // SCENARIO — re-anchored off the latest REAL snapshot balance (so the forward
   // line starts from where we actually are), then driven by the current sliders.
-  const scenario = useMemo(() => {
+  const scenarioRuns = useMemo(() => {
     const latest = snaps.latest;
-    if (latest) {
-      const [ay, am] = latest.month.split('-').map(Number);
-      return runProjection({
+    const anchored = latest
+      ? {
         start401k: latest.k401, startRoth: latest.roth, startHSA: latest.hsa, startWROS: latest.wros,
-        ...globals, stages, anchorYM: [ay, am],
-      });
-    }
-    return runProjection({ ...start, ...globals, stages });
-  }, [start, globals, stages, snaps.latest]);
+        anchorYM: latest.month.split('-').map(Number) as [number, number],
+      }
+      : start;
+    return Object.fromEntries(SCENARIOS.map(sc => [
+      sc,
+      runProjection({ ...anchored, ...globals, scenario: sc, wrosMonthly, wrosCashSleeve: cashSleeve, stages }),
+    ])) as Record<Scenario, ReturnType<typeof runProjection>>;
+  }, [start, globals, stages, snaps.latest, wrosMonthly, cashSleeve]);
+  const scenario = scenarioRuns.average;
 
   // Plan lookups keyed by 'YYYY-MM' and by year (December value).
   const planByYM = useMemo(() => {
@@ -180,7 +189,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
   }, []);
 
   // Build the table rows: one per year, each with its 12 months.
-  const years = useMemo(() => Array.from({ length: 2036 - 2026 + 1 }, (_, i) => 2026 + i), []);
+  const years = useMemo(() => Array.from({ length: 2037 - 2026 + 1 }, (_, i) => 2026 + i), []);
 
   // For a given YM, resolve the row's displayed values + whether it's actual.
   // c* = contribution INTO each bucket that month (actual snapshot or projected).
@@ -238,7 +247,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
         Financial future — plan vs. reality
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Cards & chart show the <b>locked plan</b> (6% 401(k) + 3% match, $4,500 HSA, no Roth, $4,000/mo spend) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
+        Cards & chart show the <b>locked plan</b> at average-case returns (6% 401(k) + 3% match, $4,500 HSA, no Roth, $4,000/mo spend) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
       </Typography>
 
       {/* ── FIXED TOP: baseline plan + real data (not touched by sliders) ── */}
@@ -299,9 +308,18 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
           <Divider sx={{ my: 2 }} />
           <Grid container spacing={3}>
             <Grid size={{ xs: 6 }}>
-              <Typography variant="caption" color="text.secondary">Investment return: <b>{globals.returnPct}%</b></Typography>
-              <Slider size="small" min={3} max={10} step={0.5} value={globals.returnPct}
-                onChange={(_, v) => setGlobals({ ...globals, returnPct: v as number })} />
+              <FormControlLabel
+                sx={{ m: 0 }}
+                control={<Switch size="small" checked={globals.returnPct !== null}
+                  onChange={(_, on) => setGlobals({ ...globals, returnPct: on ? LEGACY_FLAT_RETURN_PCT : null })} />}
+                label={<Typography variant="caption" color="text.secondary">
+                  {globals.returnPct === null ? 'Per-account returns (override with a flat rate)' : <>Flat return override: <b>{globals.returnPct}%</b></>}
+                </Typography>}
+              />
+              {globals.returnPct !== null && (
+                <Slider size="small" min={3} max={10} step={0.5} value={globals.returnPct}
+                  onChange={(_, v) => setGlobals({ ...globals, returnPct: v as number })} />
+              )}
             </Grid>
             <Grid size={{ xs: 6 }}>
               <Typography variant="caption" color="text.secondary">Spend inflation: <b>{globals.spendInflationPct}%</b></Typography>
@@ -311,6 +329,15 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
           </Grid>
         </CardContent>
       </Card>
+
+      <ScenarioProjection
+        runs={scenarioRuns}
+        wrosCase={wrosCase}
+        onWrosCase={setWrosCase}
+        wrosActual={wrosActual}
+        wrosCashSleeve={cashSleeve}
+        flatOverride={globals.returnPct !== null}
+      />
 
       {scenario.warnings.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2, fontSize: '0.8rem' }}>

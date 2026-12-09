@@ -7,12 +7,13 @@ import {
   XAxis, YAxis, Tooltip as RechartTooltip, ResponsiveContainer,
   CartesianGrid, BarChart, Bar, Legend, ReferenceLine,
 } from 'recharts';
-import { FinancialAccount, Transaction } from '../../hooks/useFinances';
+import { FinancialAccount, InvestmentHolding, Transaction } from '../../hooks/useFinances';
 import { formatCurrency, formatPercent } from '../../lib/formatters';
 import { isRealSpend, trailingMonthlyAvgSpend, spendByCategory, expectedMonthlyIncome } from '../../lib/finance';
 import { useContributions } from '../../hooks/useContributions';
-import { HARRY_BASE_NOW, HARRY_BASE_APR2027, HARRY_RAISE_DATE, EMPLOYER_MATCH_RATE, MATCH_CAP_PCT_OF_BASE, HSA_EMPLOYER_ANNUAL } from '../../lib/projection';
+import { HARRY_BASE_NOW, HARRY_BASE_APR2027, HARRY_RAISE_DATE, EMPLOYER_MATCH_RATE, MATCH_CAP_PCT_OF_BASE, HSA_EMPLOYER_ANNUAL, PLAN_WROS_TARGET } from '../../lib/projection';
 import { irsLimits } from '../../lib/irsLimits';
+import { actualWrosAverage } from '../../lib/wrosCases';
 import ProjectionTool from './ProjectionTool';
 
 import { etNow } from '../../lib/et';
@@ -20,7 +21,6 @@ import { etNow } from '../../lib/et';
 // Take-home is the real net paycheck (after 401k + HSA pre-tax deductions),
 // pulled from the shared income constant so a raise updates it in one place.
 const TAKE_HOME = expectedMonthlyIncome(); // $8,685/mo post-raise 2026-09
-const PLAN_WROS_TARGET = 4000;             // monthly Joint WROS target per the 2026-12-07 plan (until April 2027)
 const PLAN_401K_PCT = 0.06;                // employee deferral, % of base
 const PLAN_HSA_TOTAL = 4500;               // 2027 HSA total: employee + employer
 const PLAN_HSA_EMPLOYEE_MONTHLY = (PLAN_HSA_TOTAL - HSA_EMPLOYER_ANNUAL) / 12;
@@ -50,10 +50,11 @@ interface PlanTabProps {
   transactions: Transaction[];
   accounts: FinancialAccount[];
   monthlySpending: Array<{ month: string; category: string; total: number }>;
+  holdings?: InvestmentHolding[];
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
-const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpending }) => {
+const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpending, holdings }) => {
   const today = useMemo(() => etNow(), []);
   const currentMonthKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const { byMonth: contributions } = useContributions();
@@ -107,6 +108,8 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
       wros: last12.reduce((s, m) => s + m.wros, 0),
     };
   }, [contribData]);
+
+  const wrosActual = useMemo(() => actualWrosAverage(contributions || [], currentMonthKey), [contributions, currentMonthKey]);
 
   const currentMonthWros = contribData[contribData.length - 1]?.wros ?? 0;
   const currentMonthLabel = contribData[contribData.length - 1]?.month ?? '';
@@ -341,7 +344,7 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
 
       {/* ── Financial-future projection (interactive) ── */}
       <Grid size={{ xs: 12 }}>
-        <ProjectionTool accounts={accounts} />
+        <ProjectionTool accounts={accounts} holdings={holdings} wrosActual={wrosActual} />
       </Grid>
 
     </Grid>
