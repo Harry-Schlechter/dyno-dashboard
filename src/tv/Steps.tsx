@@ -77,6 +77,7 @@ const EventRows: React.FC<{ events: any[] }> = ({ events }) => (
 const BAND_COLOR: Record<string, string> = { green: C.good, yellow: C.warn, red: C.bad };
 const SEV_COLOR: Record<string, string> = { high: C.bad, critical: C.bad, medium: C.warn, low: C.accent };
 const METRIC_LABEL: Record<string, string> = { train_day: 'Train day', recovery_band: 'Recovery', sleep_hours: 'Sleep' };
+const FORECAST_METRICS = Object.keys(METRIC_LABEL);
 
 const KIND_LABEL: Record<string, string> = {
   calendar_added: 'Calendar', calendar_deleted: 'Calendar', calendar_moved: 'Calendar',
@@ -109,10 +110,10 @@ export const TodayStep: React.FC<{ userId: string; location: TvLocation }> = ({ 
     const nowIso = new Date().toISOString();
     const seen = new Set<string>();
     const forecast = rows(preds).filter((p: any) => {
-      if (seen.has(p.metric)) return false;
+      if (!FORECAST_METRICS.includes(p.metric) || seen.has(p.metric)) return false;
       seen.add(p.metric);
       return true;
-    });
+    }).sort((a: any, b: any) => FORECAST_METRICS.indexOf(a.metric) - FORECAST_METRICS.indexOf(b.metric));
     return {
       events,
       rec: rows(rec)[0] || null,
@@ -173,13 +174,13 @@ export const TodayStep: React.FC<{ userId: string; location: TvLocation }> = ({ 
           <SectionLabel>📅 Calendar</SectionLabel>
           {day ? <EventRows events={day.events} /> : <div style={{ fontSize: 28, color: C.dim }}>Loading…</div>}
         </Card>
-        <Card>
+        <Card style={{ flex: '0 0 auto' }}>
           <SectionLabel>🔮 Forecast & insights</SectionLabel>
           {day && day.forecast.length === 0 && day.insights.length === 0 && (
             <div style={{ fontSize: 28, color: C.dim }}>Nothing flagged</div>
           )}
           {day && day.forecast.length > 0 && (
-            <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', marginBottom: 10 }}>
               {day.forecast.map((p: any) => (
                 <div key={p.metric} style={{ fontSize: 28 }}>
                   <span style={{ color: C.dim }}>{METRIC_LABEL[p.metric] || p.metric}: </span>{p.predicted}
@@ -292,7 +293,10 @@ const hasRealEntry = (text: string | null): boolean => {
   return headers.length === 0 || headers.some(l => !/\(auto/i.test(l));
 };
 
-const money = (n: number) => '$' + Math.abs(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const money = (n: number) => {
+  const a = Math.abs(n || 0);
+  return '$' + a.toLocaleString('en-US', { maximumFractionDigits: a < 100 ? 2 : 0 });
+};
 const shortDate = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 export const OpenQuestionsStep: React.FC<{ userId: string }> = ({ userId }) => {
