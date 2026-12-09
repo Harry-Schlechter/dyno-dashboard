@@ -345,6 +345,16 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       wrosInv = wrosInv * (1 + mWros) + wrosAdd;
       wros = wrosCash + wrosInv;
 
+      // Down payment: deduct from invested WROS in the purchase month
+      if (y === HOUSING.buyYM[0] && m === HOUSING.buyYM[1]) {
+        const downPayment = HOUSING.homePrice * HOUSING.downPaymentPct / 100;
+        const fromInv = Math.min(wrosInv, downPayment);
+        const remainder = downPayment - fromInv;
+        wrosInv -= fromInv;
+        wrosCash = Math.max(0, wrosCash - remainder);
+        wros = wrosCash + wrosInv;
+      }
+
       monthly.push({
         ym: `${y}-${String(m).padStart(2, '0')}`, year: y, month: m,
         k401, roth, hsa, wros, net: k401 + roth + hsa + wros,
