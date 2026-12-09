@@ -37,6 +37,14 @@ export const Dots: React.FC<{ n: number; i: number }> = ({ n, i }) => (
   </div>
 );
 
+export const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div style={{ fontSize: 24, color: C.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 10 }}>{children}</div>
+);
+
+export const Card: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
+  <div style={{ background: C.panel, borderRadius: 16, padding: '18px 22px', minHeight: 0, overflow: 'hidden', ...style }}>{children}</div>
+);
+
 export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ margin: 'auto', fontSize: 38, color: C.dim, textAlign: 'center' }}>{children}</div>
 );
