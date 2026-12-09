@@ -3,7 +3,7 @@ import { useSupabase } from './useSupabase';
 
 // One row per (month, account). Written/maintained by the agent (see
 // contributions table + AGENTS instructions). account ∈
-// 401k | employer_match | hsa | roth | wros.
+// 401k | employer_match | hsa | hsa_employer | roth | wros.
 export interface ContributionRow {
   id: string;
   month: string;      // 'YYYY-MM-DD' (first of month)
@@ -17,6 +17,7 @@ export interface MonthContributions {
   '401k': number;
   employer_match: number;
   hsa: number;
+  hsa_employer: number;
   roth: number;
   wros: number;
 }
@@ -34,7 +35,7 @@ export const useContributions = () => {
     for (const r of rows.data) {
       const key = (r.month || '').slice(0, 7);
       if (!key) continue;
-      if (!m.has(key)) m.set(key, { month: key, '401k': 0, employer_match: 0, hsa: 0, roth: 0, wros: 0 });
+      if (!m.has(key)) m.set(key, { month: key, '401k': 0, employer_match: 0, hsa: 0, hsa_employer: 0, roth: 0, wros: 0 });
       const rec = m.get(key)!;
       if (r.account in rec) (rec as any)[r.account] += r.amount;
     }

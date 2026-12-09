@@ -1,4 +1,5 @@
 import { etNow } from './et';
+import { irsLimits } from './irsLimits';
 // Financial-future projection engine — a life-stage budget allocator.
 //
 // Income is FIXED in code (Harry's raise schedule + Sydney's med-career arc).
@@ -18,16 +19,17 @@ export const STAGES: { key: StageKey; label: string; startYM: [number, number]; 
   { key: 'attending',  label: 'Attending',         startYM: [2034, 7], endYM: [2037, 12] },
 ];
 
-// Per-stage allocation choices. Each contribution is either "max" (IRS/plan
-// limit for that year) or a fixed monthly dollar amount (0 = off).
-export type Alloc = { mode: 'max' | 'amount'; amount: number };
+// Per-stage allocation choices. Each contribution is "max" (IRS limit for that
+// year), a fixed monthly dollar amount (0 = off), or "pct" (amount = % of base
+// salary, used for the employee 401k deferral).
+export type Alloc = { mode: 'max' | 'amount' | 'pct'; amount: number };
 
 export interface StageLevers {
   harry401k: Alloc;    // max = employee IRS limit; amount = $/mo
   sydney401k: Alloc;   // only applies once Sydney earns
-  hsa: Alloc;          // max = family/self limit for the year
-  roth1: Alloc;        // backdoor Roth #1 ($7k/yr max)
-  roth2: Alloc;        // backdoor Roth #2 ($7k/yr max)
+  hsa: Alloc;          // employee portion; max = family/self limit minus employer HSA contribution
+  roth1: Alloc;        // optional lever, default off
+  roth2: Alloc;        // optional lever, default off
   spendMonthly: number; // baseline spend/mo for the stage (rent added automatically)
 }
 
@@ -66,8 +68,9 @@ export interface ProjectionResult {
 }
 
 // ── Fixed income assumptions ─────────────────────────────────────────────────
-const HARRY_BASE_NOW = 165_000;
-const HARRY_BASE_APR2027 = 183_750;
+export const HARRY_BASE_NOW = 165_000;
+export const HARRY_BASE_APR2027 = 183_750;
+export const HARRY_RAISE_DATE = { year: 2027, month: 4 };
 const HARRY_RAISE_PCT = 0.05;
 const SYDNEY_ATTENDING_RAISE = 0.03;
 
@@ -77,21 +80,14 @@ const RENT_RAISE_PCT = 0.05;
 const MOVE_TO_PA_YEAR = 2028;
 const MARRIAGE_YEAR = 2028;
 
-// ── IRS limits (2026 base), auto-grown ~2%/yr for future years ───────────────
-const IRS_2026 = { k401: 23_500, hsaSelf: 4_300, hsaFamily: 8_550, roth: 7_000 };
-const IRS_INFLATION = 0.02;
-function irs(year: number) {
-  const g = Math.pow(1 + IRS_INFLATION, Math.max(0, year - 2026));
-  return {
-    k401: Math.round(IRS_2026.k401 * g / 100) * 100,
-    hsaSelf: Math.round(IRS_2026.hsaSelf * g / 50) * 50,
-    hsaFamily: Math.round(IRS_2026.hsaFamily * g / 50) * 50,
-    roth: Math.round(IRS_2026.roth * g / 500) * 500,
-  };
-}
+// Employer 401k match: 50% of the employee deferral, up to 6% of base (3% of base max).
+export const EMPLOYER_MATCH_RATE = 0.5;
+export const MATCH_CAP_PCT_OF_BASE = 0.06;
+// Employer HSA contribution, per year, on top of the employee portion.
+export const HSA_EMPLOYER_ANNUAL = 825;
 
-function harryBase(year: number): number {
-  if (year < 2027) return HARRY_BASE_NOW;
+function harryBase(year: number, month: number): number {
+  if (year < HARRY_RAISE_DATE.year || (year === HARRY_RAISE_DATE.year && month < HARRY_RAISE_DATE.month)) return HARRY_BASE_NOW;
   if (year === 2027) return HARRY_BASE_APR2027;
   return HARRY_BASE_APR2027 * Math.pow(1 + HARRY_RAISE_PCT, year - 2027);
 }
@@ -101,8 +97,11 @@ function sydneyBase(year: number): number {
   if (year < 2034) return 100_000;
   return 275_000 * Math.pow(1 + SYDNEY_ATTENDING_RAISE, year - 2034);
 }
+// The $120k-$250k band is calibrated to Harry's real paycheck: $165k base minus
+// $825/mo 401k and $306.25/mo HSA leaves $12,618.75/mo taxable, and net pay is
+// $8,685.02/mo, so effective rate = 1 - 8685.02 / 12618.75 = 31.2%.
 function effectiveTaxRate(householdGross: number, year: number): number {
-  let r = householdGross < 120_000 ? 0.24 : householdGross < 250_000 ? 0.28 : householdGross < 450_000 ? 0.33 : 0.37;
+  let r = householdGross < 120_000 ? 0.24 : householdGross < 250_000 ? 0.312 : householdGross < 450_000 ? 0.33 : 0.37;
   if (year >= MOVE_TO_PA_YEAR) r -= 0.02; // PA flat ~3% vs NY graduated
   return r;
 }
@@ -122,8 +121,9 @@ function stageForYM(year: number, month: number): StageKey {
 }
 
 // Resolve a "max"/"amount" allocation to a MONTHLY dollar figure.
-function monthlyAlloc(a: Alloc, maxAnnual: number): number {
+function monthlyAlloc(a: Alloc, maxAnnual: number, baseAnnual = 0): number {
   if (a.mode === 'max') return maxAnnual / 12;
+  if (a.mode === 'pct') return (baseAnnual * Math.max(0, a.amount) / 100) / 12;
   return Math.max(0, a.amount);
 }
 
@@ -143,19 +143,23 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
   const seenWarn = new Set<string>();
 
   for (let y = startYear; y <= endYear; y++) {
-    const lim = irs(y);
+    const lim = irsLimits(y);
     for (let m = (y === startYear ? startMonth : 1); m <= 12; m++) {
       const stage = inp.stages[stageForYM(y, m)];
-      const hGross = harryBase(y), sGross = sydneyBase(y);
+      const hGross = harryBase(y, m), sGross = sydneyBase(y);
       const household = hGross + sGross;
 
       // Contributions (monthly). 401k employee portion is capped at the IRS max.
-      const h401 = Math.min(monthlyAlloc(stage.harry401k, lim.k401), lim.k401 / 12);
-      const s401 = sGross > 0 ? Math.min(monthlyAlloc(stage.sydney401k, lim.k401), lim.k401 / 12) : 0;
-      // Employer match: half of employee contribution (standard framework).
-      const match = (h401 + s401) * 0.5;
-      const hsaMax = y >= MARRIAGE_YEAR ? lim.hsaFamily : lim.hsaSelf;
-      const hsaM = Math.min(monthlyAlloc(stage.hsa, hsaMax), hsaMax / 12);
+      const h401 = Math.min(monthlyAlloc(stage.harry401k, lim.k401, hGross), lim.k401 / 12);
+      const s401 = sGross > 0 ? Math.min(monthlyAlloc(stage.sydney401k, lim.k401, sGross), lim.k401 / 12) : 0;
+      // Harry's match is capped at 6% of base; Sydney's keeps the flat 50% assumption.
+      const match = EMPLOYER_MATCH_RATE * Math.min(h401, MATCH_CAP_PCT_OF_BASE * hGross / 12)
+        + EMPLOYER_MATCH_RATE * s401;
+      // HSA limit counts employer dollars, so the employee portion is capped at limit - employer.
+      const hsaLimit = y >= MARRIAGE_YEAR ? lim.hsaFamily : lim.hsaSelf;
+      const hsaEmployerM = HSA_EMPLOYER_ANNUAL / 12;
+      const hsaSelfMax = Math.max(0, hsaLimit - HSA_EMPLOYER_ANNUAL);
+      const hsaM = Math.min(monthlyAlloc(stage.hsa, hsaSelfMax, hGross), hsaSelfMax / 12);
       const roth1M = Math.min(monthlyAlloc(stage.roth1, lim.roth), lim.roth / 12);
       const roth2M = Math.min(monthlyAlloc(stage.roth2, lim.roth), lim.roth / 12);
 
@@ -175,14 +179,14 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       }
 
       k401 = k401 * (1 + mReturn) + h401 + s401 + match;
-      hsa = hsa * (1 + mReturn) + hsaM;
+      hsa = hsa * (1 + mReturn) + hsaM + hsaEmployerM;
       roth = roth * (1 + mReturn) + roth1M + roth2M;
       wros = wros * (1 + mReturn) + Math.max(0, wrosContrib);
 
       monthly.push({
         ym: `${y}-${String(m).padStart(2, '0')}`, year: y, month: m,
         k401, roth, hsa, wros, net: k401 + roth + hsa + wros,
-        in401k: h401 + s401 + match, inRoth: roth1M + roth2M, inHsa: hsaM, inWros: Math.max(0, wrosContrib),
+        in401k: h401 + s401 + match, inRoth: roth1M + roth2M, inHsa: hsaM + hsaEmployerM, inWros: Math.max(0, wrosContrib),
       });
 
       if (m === 12) {
@@ -194,15 +198,18 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
   return { milestones, series, monthly, warnings };
 }
 
-// Sensible starting levers per stage.
+// Defaults mirror the 2026-12-07 plan: 401k 6% of base (+3% match), HSA $4,500
+// total in 2027 ($3,675 employee + $825 employer), no Roth, $4,000/mo spend.
 export function defaultStages(): Record<StageKey, StageLevers> {
   const maxA = (): Alloc => ({ mode: 'max', amount: 0 });
   const off = (): Alloc => ({ mode: 'amount', amount: 0 });
+  const pct6 = (): Alloc => ({ mode: 'pct', amount: 6 });
+  const hsaPlan = (): Alloc => ({ mode: 'amount', amount: (4500 - HSA_EMPLOYER_ANNUAL) / 12 });
   return {
-    now:        { harry401k: maxA(), sydney401k: off(), hsa: maxA(), roth1: off(), roth2: off(), spendMonthly: 5100 },
-    residency:  { harry401k: maxA(), sydney401k: maxA(), hsa: maxA(), roth1: off(), roth2: off(), spendMonthly: 5600 },
-    fellowship: { harry401k: maxA(), sydney401k: maxA(), hsa: maxA(), roth1: off(), roth2: off(), spendMonthly: 6000 },
-    attending:  { harry401k: maxA(), sydney401k: maxA(), hsa: maxA(), roth1: maxA(), roth2: maxA(), spendMonthly: 8000 },
+    now:        { harry401k: pct6(), sydney401k: off(),  hsa: hsaPlan(), roth1: off(), roth2: off(), spendMonthly: 4000 },
+    residency:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 5600 },
+    fellowship: { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 6000 },
+    attending:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 8000 },
   };
 }
 

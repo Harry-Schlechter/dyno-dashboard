@@ -20,25 +20,36 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 // A single allocation control: Max | Off | a $ amount.
 const AllocControl: React.FC<{
-  label: string; value: Alloc; onChange: (a: Alloc) => void; disabled?: boolean;
-}> = ({ label, value, onChange, disabled }) => (
+  label: string; value: Alloc; onChange: (a: Alloc) => void; disabled?: boolean; allowPct?: boolean;
+}> = ({ label, value, onChange, disabled, allowPct }) => (
   <Box sx={{ opacity: disabled ? 0.4 : 1 }}>
     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>{label}</Typography>
     <Stack direction="row" spacing={0.75} alignItems="center">
       <ToggleButtonGroup
         size="small" exclusive disabled={disabled}
-        value={value.mode === 'max' ? 'max' : value.amount === 0 ? 'off' : 'amt'}
+        value={value.mode === 'max' ? 'max' : value.mode === 'pct' ? 'pct' : value.amount === 0 ? 'off' : 'amt'}
         onChange={(_, v) => {
           if (!v) return;
           if (v === 'max') onChange({ mode: 'max', amount: 0 });
+          else if (v === 'pct') onChange({ mode: 'pct', amount: value.mode === 'pct' && value.amount ? value.amount : 6 });
           else if (v === 'off') onChange({ mode: 'amount', amount: 0 });
-          else onChange({ mode: 'amount', amount: value.amount || 500 });
+          else onChange({ mode: 'amount', amount: value.mode === 'amount' && value.amount ? value.amount : 500 });
         }}
       >
+        {allowPct && <ToggleButton value="pct" sx={{ textTransform: 'none', px: 1 }}>% base</ToggleButton>}
         <ToggleButton value="max" sx={{ textTransform: 'none', px: 1 }}>Max</ToggleButton>
         <ToggleButton value="amt" sx={{ textTransform: 'none', px: 1 }}>Set</ToggleButton>
         <ToggleButton value="off" sx={{ textTransform: 'none', px: 1 }}>$0</ToggleButton>
       </ToggleButtonGroup>
+      {value.mode === 'pct' && (
+        <TextField
+          size="small" type="number" disabled={disabled}
+          value={value.amount}
+          onChange={(e) => onChange({ mode: 'pct', amount: Math.min(100, Math.max(0, +e.target.value)) })}
+          InputProps={{ endAdornment: <Typography variant="caption" sx={{ ml: 0.5 }}>%</Typography>, sx: { fontSize: '0.8rem' } }}
+          sx={{ width: 90, '& input': { py: 0.5 } }}
+        />
+      )}
       {value.mode === 'amount' && value.amount > 0 && (
         <TextField
           size="small" type="number" disabled={disabled}
@@ -60,12 +71,12 @@ const StagePanel: React.FC<{
   return (
     <Stack spacing={2}>
       <Grid container spacing={2}>
-        <Grid size={{ xs: 6 }}><AllocControl label="Harry 401(k)" value={levers.harry401k} onChange={(a) => set({ harry401k: a })} /></Grid>
+        <Grid size={{ xs: 6 }}><AllocControl label="Harry 401(k) employee" value={levers.harry401k} onChange={(a) => set({ harry401k: a })} allowPct /></Grid>
         <Grid size={{ xs: 6 }}><AllocControl label="Sydney 401(k)" value={levers.sydney401k} onChange={(a) => set({ sydney401k: a })} disabled={!sydneyEarns} /></Grid>
-        <Grid size={{ xs: 6 }}><AllocControl label="HSA" value={levers.hsa} onChange={(a) => set({ hsa: a })} /></Grid>
+        <Grid size={{ xs: 6 }}><AllocControl label="HSA (employee; employer adds $825/yr)" value={levers.hsa} onChange={(a) => set({ hsa: a })} /></Grid>
         <Grid size={{ xs: 6 }} />
-        <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #1" value={levers.roth1} onChange={(a) => set({ roth1: a })} /></Grid>
-        <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #2" value={levers.roth2} onChange={(a) => set({ roth2: a })} /></Grid>
+        <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #1 (optional)" value={levers.roth1} onChange={(a) => set({ roth1: a })} /></Grid>
+        <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #2 (optional)" value={levers.roth2} onChange={(a) => set({ roth2: a })} /></Grid>
       </Grid>
       <Box>
         <Typography variant="caption" color="text.secondary">Spending: <b>{fmtFull(levers.spendMonthly)}/mo</b> {sydneyEarns ? '(+ rent, auto)' : ''}</Typography>
@@ -73,7 +84,7 @@ const StagePanel: React.FC<{
           onChange={(_, v) => set({ spendMonthly: v as number })} sx={{ mt: 0.5 }} />
       </Box>
       <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
-        Everything left after taxes, these contributions, and spending flows into Joint WROS.
+        Harry's employer match is 50% of his deferral up to 6% of base. Everything left after taxes, these contributions, and spending flows into Joint WROS.
       </Typography>
     </Stack>
   );
@@ -115,8 +126,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
     return {
       start401k: bal(a => a.account_subtype === '401k'),
       startRoth: bal(a => (a.account_subtype || '').startsWith('roth_ira')),
-      startHSA: bal(a => /hsa/i.test(a.account_name) && a.account_type === 'brokerage'),
-      startWROS: bal(a => a.account_name === 'Joint WROS Brokerage'),
+      startHSA: bal(a => /hsa/i.test(a.account_name) || /healthequity/i.test(a.institution || '')),
+      startWROS: bal(a => a.account_subtype === 'joint'),
     };
   }, [accounts]);
 
@@ -227,7 +238,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[] }> = ({ accounts }
         Financial future — plan vs. reality
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Cards & chart show the <b>locked plan</b> (target maxes, ${'{'}5,100{'}'}/mo spend) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
+        Cards & chart show the <b>locked plan</b> (6% 401(k) + 3% match, $4,500 HSA, no Roth, $4,000/mo spend) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
       </Typography>
 
       {/* ── FIXED TOP: baseline plan + real data (not touched by sliders) ── */}
