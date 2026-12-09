@@ -1,68 +1,79 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Screen, Dots, Empty, C } from './ui';
-import { useRemote } from './remote';
-import { TvLocation, logTvEvent, etDate } from './useTvState';
+import { TvLocation, etDate } from './useTvState';
 import { supabase } from '../lib/supabase';
 import WeatherStep from './Weather';
-import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, QuestionsStep, JournalStep } from './Steps';
+import { BriefingStep, TasksStep, DynoTasksStep, PlanStep, CheckInStep, JournalStep } from './Steps';
 
 interface Props { userId: string; location: TvLocation; initialStep?: number; onFinish: () => void }
 
 const STEPS = [
-  { key: 'briefing', title: 'Morning', hint: '→ next' },
-  { key: 'weather', title: 'Weather', hint: '→ next' },
-  { key: 'tasks', title: 'Your tasks', hint: '↑↓ navigate · Select = actions · → next' },
-  { key: 'dyno', title: 'Dyno’s tasks', hint: '← back · → next' },
-  { key: 'plan', title: 'Plan your day', hint: '↑↓ choose · Select ask Dyno · → next' },
-  { key: 'checkin', title: 'Check-in', hint: '↑↓ choose · Select sets score · → next' },
-  { key: 'questions', title: 'Questions', hint: '↑↓ choose · Select answer · → when done' },
-  { key: 'journal', title: 'Journal', hint: '↑↓ choose · Select · → finish' },
-  { key: 'done', title: 'All set', hint: 'Select = finish' },
+  { key: 'briefing', title: 'Morning' },
+  { key: 'weather', title: 'Weather' },
+  { key: 'tasks', title: 'Your Tasks' },
+  { key: 'dyno', title: 'Dyno Tasks' },
+  { key: 'plan', title: 'Plan' },
+  { key: 'checkin', title: 'Check-in' },
+  { key: 'journal', title: 'Journal' },
+  { key: 'done', title: 'All Set' },
 ] as const;
+
+const SLIDE_MS: Record<string, number> = {
+  briefing: 18_000,
+  weather: 14_000,
+  tasks: 12_000,
+  dyno: 10_000,
+  plan: 12_000,
+  checkin: 10_000,
+  journal: 8_000,
+  done: 8_000,
+};
 
 const Morning: React.FC<Props> = ({ userId, location, initialStep, onFinish }) => {
   const [i, setI] = useState(Math.min(Math.max(0, initialStep || 0), STEPS.length - 1));
-  const answered = useRef(0);
-  const onAnswered = () => { answered.current += 1; };
+  const markedDone = useRef(false);
 
-  useRemote(async a => {
-    if (a === 'right') {
-      if (i < STEPS.length - 1) setI(i + 1);
-    } else if (a === 'left' || a === 'back') {
-      if (i > 0) setI(i - 1); else if (a === 'back') onFinish();
-    } else if (a === 'select' && STEPS[i].key === 'done') {
-      await logTvEvent(userId, 'morning_flow_completed', { answered: answered.current });
+  // Auto-advance through slides — no remote, no keyboard, display-only.
+  useEffect(() => {
+    const key = STEPS[i].key;
 
-      // Write completion to morning_flow_sessions (table must exist: see /Users/dyno/openclaw/bin/sql/morning_flow_sessions.sql)
-      try {
-        await supabase.from('morning_flow_sessions').upsert(
-          { user_id: userId, date: etDate(), status: 'complete', completed_at: new Date().toISOString(), flow_data: { answered: answered.current } },
-          { onConflict: 'user_id,date' },
-        );
-      } catch (_) {}
-
-
-      onFinish();
+    if (key === 'done') {
+      // Mark flow complete once when the Done slide is reached
+      if (!markedDone.current) {
+        markedDone.current = true;
+        (async () => {
+          try {
+            await supabase.from('morning_flow_sessions').upsert(
+              { user_id: userId, date: etDate(), status: 'complete', completed_at: new Date().toISOString(), flow_data: {} },
+              { onConflict: 'user_id,date' },
+            );
+          } catch (_) {}
+        })();
+      }
+      const t = setTimeout(() => onFinish(), SLIDE_MS.done);
+      return () => clearTimeout(t);
     }
-  });
+
+    const dur = SLIDE_MS[key] || 12_000;
+    const t = setTimeout(() => setI(prev => Math.min(prev + 1, STEPS.length - 1)), dur);
+    return () => clearTimeout(t);
+  }, [i, userId, onFinish]);
 
   const step = STEPS[i];
-  const props = { userId, onAnswered };
   return (
-    <Screen title={step.title} step={`${i + 1} / ${STEPS.length}`} hint={step.hint}>
+    <Screen title={step.title} step={`${i + 1} / ${STEPS.length}`}>
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {step.key === 'briefing' && <BriefingStep userId={userId} onAnswered={onAnswered} location={location} />}
+        {step.key === 'briefing' && <BriefingStep userId={userId} location={location} />}
         {step.key === 'weather' && <WeatherStep loc={location} />}
-        {step.key === 'tasks' && <TasksStep {...props} />}
-        {step.key === 'dyno' && <DynoTasksStep {...props} />}
-        {step.key === 'plan' && <PlanStep {...props} />}
-        {step.key === 'checkin' && <CheckInStep {...props} />}
-        {step.key === 'questions' && <QuestionsStep {...props} />}
-        {step.key === 'journal' && <JournalStep {...props} />}
+        {step.key === 'tasks' && <TasksStep userId={userId} />}
+        {step.key === 'dyno' && <DynoTasksStep userId={userId} />}
+        {step.key === 'plan' && <PlanStep userId={userId} />}
+        {step.key === 'checkin' && <CheckInStep userId={userId} />}
+        {step.key === 'journal' && <JournalStep userId={userId} />}
         {step.key === 'done' && (
           <Empty>
-            <div style={{ fontSize: 64, color: C.text, fontWeight: 700 }}>You’re set for the day ☀️</div>
-            <div style={{ marginTop: 16 }}>{answered.current} thing{answered.current === 1 ? '' : 's'} handled this morning</div>
+            <div style={{ fontSize: 64, color: C.text, fontWeight: 700 }}>You're set for the day ☀️</div>
+            <div style={{ marginTop: 16, fontSize: 28 }}>Heading back to home…</div>
           </Empty>
         )}
       </div>
