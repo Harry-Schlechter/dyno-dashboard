@@ -1,6 +1,6 @@
 import { describe, test, expect } from '@jest/globals';
 import {
-  runProjection, defaultStages, LEGACY_FLAT_RETURN_PCT, STAGES, TAX_REFUNDS, PROJECTION_END_YEAR, MILESTONE_LABELS, tableYears,
+  runProjection, defaultStages, LEGACY_FLAT_RETURN_PCT, STAGES, TAX_BENEFITS, monthlySpend, SPEND_NOW_FALLBACK, SPEND_GROWTH_PCT, SPEND_ATTENDING_STEP_UP_PCT, PROJECTION_END_YEAR, MILESTONE_LABELS, tableYears,
   harryBase, sydneyBase,
 } from './projection';
 import { actualWrosAverage } from './wrosCases';
@@ -8,7 +8,7 @@ import type { MonthContributions } from '../hooks/useContributions';
 import { SCENARIOS, blendedReturns, blendedRateRows } from './returnAssumptions';
 
 const start = { start401k: 25625.34, startRoth: 7047.03, startHSA: 3928.67, startWROS: 46356.46, anchorYM: [2026, 12] as [number, number] };
-const base = { ...start, spendInflationPct: 5, stages: defaultStages() };
+const base = { ...start, spendInflationPct: SPEND_GROWTH_PCT, stages: defaultStages() };
 const at = (r: ReturnType<typeof runProjection>, y: number) => r.series.find(p => p.year === `${y}`)!;
 
 describe('scenario projection replay', () => {
@@ -46,7 +46,8 @@ describe('scenario projection replay', () => {
     const lo = runProjection({ ...base, scenario: 'average', wrosMonthly: 1000 });
     expect(at(hi, 2034).wros).toBeGreaterThan(at(lo, 2034).wros);
     const m = (r: typeof hi, ym: string) => r.monthly.find(p => p.ym === ym)!;
-    expect(m(hi, '2027-06').inWros).toBe(4000);
+    expect(m(hi, '2027-06').inWros).toBe(4800);
+    expect(m(hi, '2026-12').inWros).toBe(4000);
     expect(m(hi, '2028-08').inWros).toBe(m(lo, '2028-08').inWros);
   });
 
@@ -86,18 +87,55 @@ describe('scenario projection replay', () => {
     expect(harryBase(2029, 4)).toBeCloseTo(183_750 * 1.05 ** 2, 6);
   });
 
-  test('tax refunds land in WROS in exactly Apr 2027 and Apr 2028', () => {
+  test('tax refund lands in WROS in exactly Apr 2027 and nowhere else', () => {
     const refundMonths = runs.average.monthly.filter(p => p.refund > 0).map(p => `${p.ym}:${p.refund}`);
-    expect(refundMonths).toEqual(['2027-04:10000', '2028-04:10000']);
-    const saved = TAX_REFUNDS.splice(0, TAX_REFUNDS.length);
+    expect(refundMonths).toEqual(['2027-04:10000']);
+    const saved = TAX_BENEFITS.refunds.splice(0, TAX_BENEFITS.refunds.length);
     try {
       const without = runProjection({ ...base, scenario: 'average' });
       const mm = (res: typeof without, ym: string) => res.monthly.find(p => p.ym === ym)!;
       expect(mm(runs.average, '2027-03').wros).toBeCloseTo(mm(without, '2027-03').wros, 6);
       expect(mm(runs.average, '2027-04').wros - mm(without, '2027-04').wros).toBeCloseTo(10_000, 4);
-      expect(mm(runs.average, '2028-03').wros).toBeGreaterThan(mm(without, '2028-03').wros + 10_000);
-      expect(mm(runs.average, '2028-04').wros - mm(without, '2028-04').wros).toBeGreaterThan(20_000);
-    } finally { TAX_REFUNDS.push(...saved); }
+      expect(mm(runs.average, '2028-04').wros).toBeGreaterThan(mm(without, '2028-04').wros + 10_000);
+    } finally { TAX_BENEFITS.refunds.push(...saved); }
+  });
+
+  test('withholding boost: +$800/mo of take-home Jan 2027 through May 2028 only, flowing into WROS', () => {
+    const stageCase = (amount: number) => {
+      const b = TAX_BENEFITS.monthlyNetPayBoost, saved = b.amount;
+      b.amount = amount;
+      try { return runProjection({ ...base, scenario: 'average', wrosMonthly: null }); } finally { b.amount = saved; }
+    };
+    const withB = stageCase(800), withoutB = stageCase(0);
+    const inW = (r: typeof withB, ym: string) => r.monthly.find(p => p.ym === ym)!.inWros;
+    expect(inW(withB, '2026-12') - inW(withoutB, '2026-12')).toBeCloseTo(0, 6);
+    for (const ym of ['2027-01', '2027-08', '2028-05']) expect(inW(withB, ym) - inW(withoutB, ym)).toBeCloseTo(800, 6);
+    for (const ym of ['2028-06', '2030-01']) expect(inW(withB, ym) - inW(withoutB, ym)).toBeCloseTo(0, 6);
+  });
+
+  test('spending path: flat to 2028, steady growth, rent from Jul 2028, +20% step-up in Jun 2033', () => {
+    const sp = (y: number, m: number) => monthlySpend(y, m, 7800, 4, 20);
+    expect(sp(2026, 12)).toBe(7800);
+    expect(sp(2028, 6)).toBe(7800);
+    expect(sp(2028, 7)).toBe(7800 + 2500);
+    const g = (y: number) => 7800 * 1.04 ** (y - 2028);
+    const rent = (y: number) => 2500 * 1.05 ** (y - 2028);
+    expect(sp(2033, 5)).toBeCloseTo(g(2033) + rent(2033), 6);
+    expect(sp(2033, 6)).toBeCloseTo(g(2033) * 1.2 + rent(2033), 6);
+    expect(sp(2040, 1)).toBeCloseTo(g(2040) * 1.2 + rent(2040), 6);
+    expect(SPEND_NOW_FALLBACK).toBe(7800);
+    expect(SPEND_GROWTH_PCT).toBe(4);
+    expect(SPEND_ATTENDING_STEP_UP_PCT).toBe(20);
+    expect(Object.values(defaultStages()).every(st => !('spendMonthly' in st))).toBe(true);
+  });
+
+  test('higher current spend or higher growth lowers the stage-math WROS balance', () => {
+    const hi = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 9000 });
+    const lo = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 6000 });
+    expect(at(hi, 2040).wros).toBeLessThan(at(lo, 2040).wros);
+    const fast = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendInflationPct: 6 });
+    const slow = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendInflationPct: 2 });
+    expect(at(fast, 2040).wros).toBeLessThan(at(slow, 2040).wros);
   });
 
   test('horizon runs through Dec 2061 with sane finite numbers', () => {

@@ -9,7 +9,7 @@ import {
 } from 'recharts';
 import {
   runProjection, defaultStages, DEFAULT_GLOBALS, LEGACY_FLAT_RETURN_PCT, PLAN_WROS_TARGET, STAGES, StageKey, StageLevers, Alloc, MonthPoint,
-  tableYears, MILESTONE_LABELS, PROJECTION_END_YEAR,
+  tableYears, MILESTONE_LABELS, PROJECTION_END_YEAR, SPEND_NOW_FALLBACK, SPEND_ATTENDING_STEP_UP_PCT,
 } from '../../lib/projection';
 import { SCENARIOS, Scenario } from '../../lib/returnAssumptions';
 import { WrosActual, wrosCashSleeve as liveWrosCashSleeve } from '../../lib/wrosCases';
@@ -82,13 +82,8 @@ const StagePanel: React.FC<{
         <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #1 (optional)" value={levers.roth1} onChange={(a) => set({ roth1: a })} /></Grid>
         <Grid size={{ xs: 6 }}><AllocControl label="Backdoor Roth #2 (optional)" value={levers.roth2} onChange={(a) => set({ roth2: a })} /></Grid>
       </Grid>
-      <Box>
-        <Typography variant="caption" color="text.secondary">Spending: <b>{fmtFull(levers.spendMonthly)}/mo</b> {sydneyEarns ? '(+ rent, auto)' : ''}</Typography>
-        <Slider size="small" min={3000} max={12000} step={100} value={levers.spendMonthly}
-          onChange={(_, v) => set({ spendMonthly: v as number })} sx={{ mt: 0.5 }} />
-      </Box>
       <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
-        Harry's employer match is 50% of his deferral up to 6% of base. Everything left after taxes, these contributions, and spending flows into Joint WROS.
+        Harry's employer match is 50% of his deferral up to 6% of base. Everything left after taxes, these contributions, and spending (one path for all stages, set below) flows into Joint WROS.
       </Typography>
     </Stack>
   );
@@ -120,7 +115,7 @@ const DeltaCell: React.FC<{ value: number; contrib?: number; plan?: number; isAc
   );
 };
 
-const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: InvestmentHolding[]; wrosActual?: WrosActual | null }> = ({ accounts, holdings, wrosActual = null }) => {
+const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: InvestmentHolding[]; wrosActual?: WrosActual | null; actualSpend?: number }> = ({ accounts, holdings, wrosActual = null, actualSpend }) => {
   const snaps = useProjectionSnapshots();
 
   // Live starting balances (fallback when no snapshot exists yet).
@@ -137,6 +132,9 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
 
   const [stages, setStages] = useState(defaultStages());
   const [globals, setGlobals] = useState(DEFAULT_GLOBALS);
+  const liveSpend = actualSpend && actualSpend > 0 ? Math.round(actualSpend / 50) * 50 : SPEND_NOW_FALLBACK;
+  const [spendOverride, setSpendOverride] = useState<number | null>(null);
+  const spendNow = spendOverride ?? liveSpend;
   const [wrosCase, setWrosCase] = useState<WrosCase>('target');
   const cashSleeve = useMemo(() => liveWrosCashSleeve(accounts, holdings), [accounts, holdings]);
   const wrosMonthly = wrosCase === 'target' ? PLAN_WROS_TARGET : wrosCase === 'actual' && wrosActual ? wrosActual.monthly : null;
@@ -146,8 +144,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
   // BASELINE — the locked aspirational plan (default allocations). Drives the
   // top cards + graph + the table's "Plan" column. NOT affected by the sliders.
   const baseline = useMemo(
-    () => runProjection({ ...start, ...DEFAULT_GLOBALS, scenario: 'average', wrosMonthly: PLAN_WROS_TARGET, wrosCashSleeve: cashSleeve, stages: defaultStages() }),
-    [start, cashSleeve],
+    () => runProjection({ ...start, ...DEFAULT_GLOBALS, spendNowMonthly: liveSpend, scenario: 'average', wrosMonthly: PLAN_WROS_TARGET, wrosCashSleeve: cashSleeve, stages: defaultStages() }),
+    [start, cashSleeve, liveSpend],
   );
 
   // SCENARIO — re-anchored off the latest REAL snapshot balance (so the forward
@@ -162,9 +160,9 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
       : start;
     return Object.fromEntries(SCENARIOS.map(sc => [
       sc,
-      runProjection({ ...anchored, ...globals, scenario: sc, wrosMonthly, wrosCashSleeve: cashSleeve, stages }),
+      runProjection({ ...anchored, ...globals, spendNowMonthly: spendNow, scenario: sc, wrosMonthly, wrosCashSleeve: cashSleeve, stages }),
     ])) as Record<Scenario, ReturnType<typeof runProjection>>;
-  }, [start, globals, stages, snaps.latest, wrosMonthly, cashSleeve]);
+  }, [start, globals, stages, snaps.latest, wrosMonthly, cashSleeve, spendNow]);
   const scenario = scenarioRuns.average;
 
   // Plan lookups keyed by 'YYYY-MM' and by year (December value).
@@ -249,7 +247,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
         Financial future — plan vs. reality
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Cards & chart show the <b>locked plan</b> at average-case returns (6% 401(k) + 3% match, $4,500 HSA, no Roth, $4,000/mo spend) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
+        Cards & chart show the <b>locked plan</b> at average-case returns (6% 401(k) + 3% match, $4,500 HSA, no Roth, spend = your trailing 3-month actual, growing from 2028) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
       </Typography>
 
       {/* ── FIXED TOP: baseline plan + real data (not touched by sliders) ── */}
@@ -324,7 +322,12 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
               )}
             </Grid>
             <Grid size={{ xs: 6 }}>
-              <Typography variant="caption" color="text.secondary">Spend inflation: <b>{globals.spendInflationPct}%</b></Typography>
+              <Typography variant="caption" color="text.secondary">
+                Spending today: <b>{fmtFull(spendNow)}/mo</b> {spendOverride === null ? `(trailing 3-month actual${actualSpend ? '' : ' fallback'}; ` : '(override; '}$4,000 plan budget). Rent added from mid-2028; +{SPEND_ATTENDING_STEP_UP_PCT}% when Sydney starts attending (Jun 2033).
+              </Typography>
+              <Slider size="small" min={3000} max={12000} step={100} value={spendNow}
+                onChange={(_, v) => setSpendOverride(v as number)} />
+              <Typography variant="caption" color="text.secondary">Spend growth (lifestyle + inflation, from 2028): <b>{globals.spendInflationPct}%</b></Typography>
               <Slider size="small" min={0} max={8} step={0.5} value={globals.spendInflationPct}
                 onChange={(_, v) => setGlobals({ ...globals, spendInflationPct: v as number })} />
             </Grid>

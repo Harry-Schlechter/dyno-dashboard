@@ -56,7 +56,6 @@ export interface StageLevers {
   hsa: Alloc;          // employee portion; max = family/self limit minus employer HSA contribution
   roth1: Alloc;        // optional lever, default off
   roth2: Alloc;        // optional lever, default off
-  spendMonthly: number; // baseline spend/mo for the stage (rent added automatically)
 }
 
 export interface ProjectionInputs {
@@ -73,7 +72,9 @@ export interface ProjectionInputs {
   // Fixed monthly WROS deposit used through WROS_CASE_THROUGH_YM instead of the
   // leftover-cash math. Omit/null to use the stage cash-flow math throughout.
   wrosMonthly?: number | null;
-  spendInflationPct: number;         // annual spend growth from 2028 (default 5)
+  spendNowMonthly?: number;          // today's real monthly spend, before rent (default SPEND_NOW_FALLBACK)
+  spendInflationPct: number;         // steady annual spend growth from 2028 (default SPEND_GROWTH_PCT)
+  attendingSpendStepUpPct?: number;  // one-time baseline bump when Sydney starts attending (default SPEND_ATTENDING_STEP_UP_PCT)
   stages: Record<StageKey, StageLevers>;
   // Optional anchor: start the projection FROM this month with the balances above,
   // instead of the current calendar month. Used to re-anchor the forward line off
@@ -108,13 +109,22 @@ export interface ProjectionResult {
 export const PLAN_WROS_TARGET = 4000;
 export const WROS_CASE_THROUGH_YM: [number, number] = [2028, 6];
 
-// One-time joint-filing tax refunds deposited into joint WROS (on top of the
-// normal monthly cash flow). Tax year 2026 refund in Apr 2027, tax year 2027
-// (Sydney had no income) in Apr 2028; none after that.
-export const TAX_REFUNDS: { ym: [number, number]; amount: number }[] = [
-  { ym: [2027, 4], amount: 10_000 },
-  { ym: [2028, 4], amount: 10_000 },
-];
+// Tax assumptions, all landing in joint WROS. The refund is a one-time lump sum
+// (tax year 2026, deposited Apr 2027); the withholding adjustment is extra net
+// pay each month that flows into the normal monthly cash flow (it ends when
+// Sydney starts earning in Jun 2028).
+export const TAX_BENEFITS = {
+  refunds: [{ ym: [2027, 4] as [number, number], amount: 10_000 }],
+  monthlyNetPayBoost: { amount: 800, fromYM: [2027, 1] as [number, number], throughYM: [2028, 5] as [number, number] },
+};
+
+// Spending path: one steady lifestyle+inflation rate from 2028 applied to today's
+// real spend, plus a one-time step-up when Sydney starts attending. Rent is added
+// on top from Jul 2028. SPEND_NOW_FALLBACK is the Sep-Nov 2026 real-spend average
+// (rounded); the dashboard overrides it with the live trailing-3-month figure.
+export const SPEND_NOW_FALLBACK = 7_800;
+export const SPEND_GROWTH_PCT = 4;
+export const SPEND_ATTENDING_STEP_UP_PCT = 20;
 
 // ── Fixed income assumptions ─────────────────────────────────────────────────
 export const HARRY_BASE_NOW = 165_000;
@@ -180,7 +190,17 @@ function stageForYM(year: number, month: number): StageKey {
 }
 
 const refundFor = (y: number, m: number) =>
-  TAX_REFUNDS.filter(r => r.ym[0] === y && r.ym[1] === m).reduce((sum, r) => sum + r.amount, 0);
+  TAX_BENEFITS.refunds.filter(r => r.ym[0] === y && r.ym[1] === m).reduce((sum, r) => sum + r.amount, 0);
+const netPayBoostFor = (y: number, m: number) => {
+  const b = TAX_BENEFITS.monthlyNetPayBoost, i = ymIdx(y, m);
+  return i >= ymIdx(...b.fromYM) && i <= ymIdx(...b.throughYM) ? b.amount : 0;
+};
+
+export function monthlySpend(y: number, m: number, spendNow: number, growthPct: number, stepUpPct: number): number {
+  const growth = spendNow * Math.pow(1 + growthPct / 100, Math.max(0, y - 2028));
+  const stepUp = ymIdx(y, m) >= ymIdx(...SYDNEY_ATTENDING_START_YM) ? 1 + stepUpPct / 100 : 1;
+  return growth * stepUp + monthlyRent(y, m);
+}
 
 // Resolve a "max"/"amount" allocation to a MONTHLY dollar figure.
 function monthlyAlloc(a: Alloc, maxAnnual: number, baseAnnual = 0): number {
@@ -238,19 +258,18 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       const roth1M = Math.min(monthlyAlloc(stage.roth1, lim.roth), lim.roth / 12);
       const roth2M = Math.min(monthlyAlloc(stage.roth2, lim.roth), lim.roth / 12);
 
-      // Spending: stage baseline inflated from 2028 + rent.
-      const inflYrs = Math.max(0, y - 2028);
-      const spend = stage.spendMonthly * Math.pow(1 + inp.spendInflationPct / 100, inflYrs) + monthlyRent(y, m);
+      const spend = monthlySpend(y, m, inp.spendNowMonthly ?? SPEND_NOW_FALLBACK, inp.spendInflationPct, inp.attendingSpendStepUpPct ?? SPEND_ATTENDING_STEP_UP_PCT);
+      const boost = netPayBoostFor(y, m);
 
       // Cash math: 401k employee + HSA are pre-tax; Roth + spending come from
       // post-tax net; WROS gets whatever's left of net.
       const preTax = h401 + s401 + hsaM;
       const taxable = Math.max(0, household / 12 - preTax);
-      const net = taxable * (1 - effectiveTaxRate(household, y));
+      const net = taxable * (1 - effectiveTaxRate(household, y)) + boost;
       const stageWros = net - spend - roth1M - roth2M;
       const fixedWros = inp.wrosMonthly != null
         && (y < WROS_CASE_THROUGH_YM[0] || (y === WROS_CASE_THROUGH_YM[0] && m <= WROS_CASE_THROUGH_YM[1]));
-      const wrosContrib = fixedWros ? inp.wrosMonthly! : stageWros;
+      const wrosContrib = fixedWros ? inp.wrosMonthly! + boost : stageWros;
       if (!fixedWros && wrosContrib < 0 && !seenWarn.has(inp.stages[stageForYM(y, m)] === stage ? stageForYM(y, m) : '')) {
         const sk = stageForYM(y, m);
         if (!seenWarn.has(sk)) { seenWarn.add(sk); warnings.push(`${sk}: allocations + spending exceed net income (over by ~$${Math.abs(Math.round(wrosContrib))}/mo) — WROS can't go negative, so this stage draws down / is infeasible.`); }
@@ -282,20 +301,20 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
 }
 
 // Defaults mirror the 2026-12-07 plan: 401k 6% of base (+3% match), HSA $4,500
-// total in 2027 ($3,675 employee + $825 employer), no Roth, $4,000/mo spend.
+// total in 2027 ($3,675 employee + $825 employer), no Roth; spending comes from the single path above.
 export function defaultStages(): Record<StageKey, StageLevers> {
   const maxA = (): Alloc => ({ mode: 'max', amount: 0 });
   const off = (): Alloc => ({ mode: 'amount', amount: 0 });
   const pct6 = (): Alloc => ({ mode: 'pct', amount: 6 });
   const hsaPlan = (): Alloc => ({ mode: 'amount', amount: (4500 - HSA_EMPLOYER_ANNUAL) / 12 });
   return {
-    now:        { harry401k: pct6(), sydney401k: off(),  hsa: hsaPlan(), roth1: off(), roth2: off(), spendMonthly: 4000 },
-    residency:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 5600 },
-    attending:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 10000 },
+    now:        { harry401k: pct6(), sydney401k: off(),  hsa: hsaPlan(), roth1: off(), roth2: off() },
+    residency:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off() },
+    attending:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off() },
   };
 }
 
 // returnPct null = use the per-account blended rates (returnAssumptions.ts).
 // The old single flat rate was 7%; it's the starting point if the user overrides.
 export const LEGACY_FLAT_RETURN_PCT = 7;
-export const DEFAULT_GLOBALS: { returnPct: number | null; spendInflationPct: number } = { returnPct: null, spendInflationPct: 5 };
+export const DEFAULT_GLOBALS: { returnPct: number | null; spendInflationPct: number } = { returnPct: null, spendInflationPct: SPEND_GROWTH_PCT };

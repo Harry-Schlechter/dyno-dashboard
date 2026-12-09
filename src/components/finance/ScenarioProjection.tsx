@@ -5,7 +5,7 @@ import {
 import {
   LineChart, Line, ComposedChart, Area, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine,
 } from 'recharts';
-import { ProjectionResult, PLAN_WROS_TARGET, MILESTONE_LABELS, tableYears, TAX_REFUNDS, PROJECTION_END_YEAR } from '../../lib/projection';
+import { ProjectionResult, PLAN_WROS_TARGET, MILESTONE_LABELS, tableYears, TAX_BENEFITS, PROJECTION_END_YEAR } from '../../lib/projection';
 import {
   SCENARIOS, SCENARIO_LABELS, Scenario, blendedRateRows, ASSET_RETURNS, ASSET_CLASS_LABELS, AssetClass, DEFAULT_WROS_CASH_SLEEVE,
 } from '../../lib/returnAssumptions';
@@ -83,7 +83,7 @@ const ScenarioProjection: React.FC<Props> = ({ runs, wrosCase, onWrosCase, wrosA
         <Typography variant="subtitle2">Where we'll be — pessimistic / average / optimistic returns</Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
           Year-end balances from now through {PROJECTION_END_YEAR} (Harry age 60), using the allocations below (defaults = the plan). Nominal dollars, pre-tax, no inflation adjustment; taxes are a flat effective rate; no student loans, withdrawals or house purchase are modeled, so every year is simply the balance if nothing were spent.
-          Assumes one-time joint tax refunds into WROS: {TAX_REFUNDS.map(r => `${fmtFull(r.amount)} in ${MONTH_ABBR[r.ym[1] - 1]} ${r.ym[0]}`).join(', ')}; none after that.
+          Tax assumptions into WROS: {TAX_BENEFITS.refunds.map(r => `${fmtFull(r.amount)} refund in ${MONTH_ABBR[r.ym[1] - 1]} ${r.ym[0]}`).join(', ')}; plus +{fmtFull(TAX_BENEFITS.monthlyNetPayBoost.amount)}/mo take-home from withholding, {MONTH_ABBR[TAX_BENEFITS.monthlyNetPayBoost.fromYM[1] - 1]} {TAX_BENEFITS.monthlyNetPayBoost.fromYM[0]} through {MONTH_ABBR[TAX_BENEFITS.monthlyNetPayBoost.throughYM[1] - 1]} {TAX_BENEFITS.monthlyNetPayBoost.throughYM[0]}; nothing after that.
         </Typography>
 
         {/* Net worth headline + chart */}

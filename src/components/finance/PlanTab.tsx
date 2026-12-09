@@ -344,7 +344,7 @@ const PlanTab: React.FC<PlanTabProps> = ({ transactions, accounts, monthlySpendi
 
       {/* ── Financial-future projection (interactive) ── */}
       <Grid size={{ xs: 12 }}>
-        <ProjectionTool accounts={accounts} holdings={holdings} wrosActual={wrosActual} />
+        <ProjectionTool accounts={accounts} holdings={holdings} wrosActual={wrosActual} actualSpend={trailing3Avg} />
       </Grid>
 
     </Grid>
