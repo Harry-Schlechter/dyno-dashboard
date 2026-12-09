@@ -9,6 +9,7 @@ import {
 } from 'recharts';
 import {
   runProjection, defaultStages, DEFAULT_GLOBALS, LEGACY_FLAT_RETURN_PCT, PLAN_WROS_TARGET, STAGES, StageKey, StageLevers, Alloc, MonthPoint,
+  tableYears, MILESTONE_LABELS, PROJECTION_END_YEAR,
 } from '../../lib/projection';
 import { SCENARIOS, Scenario } from '../../lib/returnAssumptions';
 import { WrosActual, wrosCashSleeve as liveWrosCashSleeve } from '../../lib/wrosCases';
@@ -189,7 +190,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
   }, []);
 
   // Build the table rows: one per year, each with its 12 months.
-  const years = useMemo(() => Array.from({ length: 2037 - 2026 + 1 }, (_, i) => 2026 + i), []);
+  const [showAllYears, setShowAllYears] = useState(false);
+  const years = useMemo(() => tableYears(2026, showAllYears), [showAllYears]);
 
   // For a given YM, resolve the row's displayed values + whether it's actual.
   // c* = contribution INTO each bucket that month (actual snapshot or projected).
@@ -217,7 +219,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
     return {
       ym, label: MONTH_NAMES[month - 1], isActual: false,
       k401: proj.k401, roth: proj.roth, hsa: proj.hsa, wros: proj.wros, net: proj.net,
-      c401: proj.in401k, cRoth: proj.inRoth, cHsa: proj.inHsa, cWros: proj.inWros,
+      c401: proj.in401k, cRoth: proj.inRoth, cHsa: proj.inHsa, cWros: proj.inWros + proj.refund,
       planNet: plan?.net, planWros: plan?.wros,
     };
   };
@@ -277,10 +279,10 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
         <CardContent>
           <Typography variant="subtitle2" gutterBottom>Net worth trajectory — the plan</Typography>
           <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={baseline.series}>
+            <AreaChart data={baseline.series} margin={{ right: 16 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
               <XAxis dataKey="year" stroke="rgba(255,255,255,0.12)" tick={{ fill: '#8b96a5', fontSize: 11 }} />
-              <YAxis tickFormatter={fmtK} stroke="rgba(255,255,255,0.12)" tick={{ fill: '#8b96a5', fontSize: 11 }} />
+              <YAxis tickFormatter={(v: number) => (Math.abs(v) >= 1_000_000 ? `$${(v / 1_000_000).toFixed(1)}M` : fmtK(v))} stroke="rgba(255,255,255,0.12)" tick={{ fill: '#8b96a5', fontSize: 11 }} width={56} />
               <RTooltip formatter={(v: any) => fmtFull(v)} contentStyle={{ background: '#0d1117', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8 }} />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Area type="monotone" dataKey="wros" stackId="1" name="WROS" stroke="#FF9800" fill="#FF980033" />
@@ -337,6 +339,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
         wrosActual={wrosActual}
         wrosCashSleeve={cashSleeve}
         flatOverride={globals.returnPct !== null}
+        showAllYears={showAllYears}
+        onShowAllYears={setShowAllYears}
       />
 
       {scenario.warnings.length > 0 && (
@@ -352,6 +356,11 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
             <Typography variant="subtitle2">Year by year — plan vs. actual vs. your scenario</Typography>
             <Typography variant="caption" color="text.secondary">{anchorNote}</Typography>
           </Box>
+          <FormControlLabel
+            sx={{ m: 0, mb: 0.5 }}
+            control={<Switch size="small" checked={showAllYears} onChange={(_, v) => setShowAllYears(v)} />}
+            label={<Typography variant="caption" color="text.secondary">Show all years through {PROJECTION_END_YEAR}</Typography>}
+          />
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
             Each cell shows the <b>balance</b>, the <span style={{ color: '#5B8DEF' }}>contribution that period</span>, and (past months) <span style={{ color: '#4CAF50' }}>green</span>/<span style={{ color: '#F44336' }}>red</span> vs the plan. Year rows sum the year's contributions. Click a year for its months; future rows recompute as you change the levers.
           </Typography>
@@ -388,6 +397,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
                   </IconButton>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                     <Typography variant="body2" fontWeight={700}>{year}</Typography>
+                    {MILESTONE_LABELS[year] && MILESTONE_LABELS[year] !== `${year}` && <Chip size="small" label={MILESTONE_LABELS[year]} sx={{ height: 16, fontSize: '0.55rem', bgcolor: 'rgba(255,255,255,0.08)' }} />}
                     {anyActual && <Chip size="small" label="actual" sx={{ height: 16, fontSize: '0.55rem', bgcolor: 'rgba(76,175,80,0.15)', color: '#4CAF50' }} />}
                   </Box>
                   <DeltaCell value={yr.k401} contrib={yr.c401} bold />

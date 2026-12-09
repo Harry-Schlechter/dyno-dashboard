@@ -11,27 +11,29 @@ export interface WrosActual {
 }
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmt = (v: number) => `$${Math.round(v).toLocaleString()}`;
 const ymLabel = (ym: string) => `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
-// Average monthly WROS deposit over every complete calendar month from the plan
-// start through the month before `currentYM` (the in-progress month is excluded).
-// A month with no contributions row counts as $0.
+// Average monthly WROS deposit: total deposits from the first month with a
+// WROS deposit through the current month INCLUSIVE, divided by the number of
+// calendar months in that span (a month with no row inside the span counts as $0).
 export function actualWrosAverage(byMonth: MonthContributions[], currentYM: string): WrosActual | null {
+  const withData = byMonth.filter(m => m.wros > 0 && m.month >= PLAN_START_YM).map(m => m.month).sort();
+  if (!withData.length || withData[0] > currentYM) return null;
   const wrosByYM = new Map(byMonth.map(m => [m.month, m.wros]));
   const yms: string[] = [];
-  let [y, m] = PLAN_START_YM.split('-').map(Number);
+  let [y, m] = withData[0].split('-').map(Number);
   for (;;) {
     const ym = `${y}-${String(m).padStart(2, '0')}`;
-    if (ym >= currentYM) break;
+    if (ym > currentYM) break;
     yms.push(ym);
     if (++m > 12) { m = 1; y++; }
   }
-  if (!yms.length) return null;
   const total = yms.reduce((s, ym) => s + (wrosByYM.get(ym) ?? 0), 0);
   return {
     monthly: total / yms.length,
     months: yms.length,
-    label: `average of ${yms.length} complete month${yms.length === 1 ? '' : 's'} (${ymLabel(yms[0])}–${ymLabel(yms[yms.length - 1])}); current month excluded; months with no deposit count as $0`,
+    label: `${fmt(total)} total WROS deposits ÷ ${yms.length} month${yms.length === 1 ? '' : 's'} (${ymLabel(yms[0])}–${ymLabel(yms[yms.length - 1])}, current month included; a month in the span with no deposit counts as $0)`,
   };
 }
 

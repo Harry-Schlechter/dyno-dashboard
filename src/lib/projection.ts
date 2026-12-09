@@ -12,17 +12,38 @@ import { AccountReturns, DEFAULT_WROS_CASH_SLEEVE, Scenario, blendedReturns } fr
 // 401k (each), backdoor Roth (×2), HSA, spending — and WROS absorbs whatever is
 // left. Everything compounds month-by-month from current balances, so changing
 // any stage's allocations genuinely changes the projected balances at the
-// milestones (2032 residency end / 2034 fellowship end / 2036 attending).
+// milestones (2028 residency start / 2033 attending / 2034 8-year mark / decades).
 
 // ── Life stages (Harry's mapped-out timeline) ────────────────────────────────
-export type StageKey = 'now' | 'residency' | 'fellowship' | 'attending';
+export const PROJECTION_END_YEAR = 2061;
+
+export type StageKey = 'now' | 'residency' | 'attending';
 
 export const STAGES: { key: StageKey; label: string; startYM: [number, number]; endYM: [number, number] }[] = [
-  { key: 'now',        label: 'Now → residency',   startYM: [2026, 9], endYM: [2028, 6] },
-  { key: 'residency',  label: 'Residency',         startYM: [2028, 7], endYM: [2032, 6] },
-  { key: 'fellowship', label: 'Fellowship',        startYM: [2032, 7], endYM: [2034, 6] },
-  { key: 'attending',  label: 'Attending',         startYM: [2034, 7], endYM: [2037, 12] },
+  { key: 'now',        label: 'Now → residency',   startYM: [2026, 9], endYM: [2028, 5] },
+  { key: 'residency',  label: 'Residency',         startYM: [2028, 6], endYM: [2033, 5] },
+  { key: 'attending',  label: 'Attending',         startYM: [2033, 6], endYM: [PROJECTION_END_YEAR, 12] },
 ];
+
+// Years shown in year tables unless "show all years" is on: every year through
+// this one, then every 5th year (plus milestone years).
+export const TABLE_DENSE_THROUGH = 2037;
+export const MILESTONE_LABELS: Record<number, string> = {
+  2028: 'Sydney starts residency',
+  2030: 'Decade mark',
+  2033: 'Sydney attending',
+  2034: '8-year mark',
+  2040: 'Decade mark',
+  2050: 'Decade mark',
+  2061: 'Harry age 60',
+};
+export function tableYears(firstYear: number, showAll: boolean): number[] {
+  const out: number[] = [];
+  for (let y = firstYear; y <= PROJECTION_END_YEAR; y++) {
+    if (showAll || y <= TABLE_DENSE_THROUGH || y % 5 === 0 || y in MILESTONE_LABELS || y === PROJECTION_END_YEAR) out.push(y);
+  }
+  return out;
+}
 
 // Per-stage allocation choices. Each contribution is "max" (IRS limit for that
 // year), a fixed monthly dollar amount (0 = off), or "pct" (amount = % of base
@@ -71,11 +92,12 @@ export interface MonthPoint {
   // What went INTO each bucket this month (contribution, not balance).
   // 401k includes employee + Sydney + employer match.
   in401k: number; inRoth: number; inHsa: number; inWros: number;
+  refund: number;       // one-time tax refund deposited into WROS this month (not in inWros)
 }
 export interface ProjectionResult {
   milestones: Milestone[];
   series: Array<{ year: string; k401: number; roth: number; hsa: number; wros: number; net: number }>;
-  monthly: MonthPoint[];  // every month from the anchor through end of 2036
+  monthly: MonthPoint[];  // every month from the anchor through end of 2061
   // per-year audit so the UI can warn if a stage's allocations exceed income
   warnings: string[];
 }
@@ -84,13 +106,25 @@ export interface ProjectionResult {
 // stage; from the residency move onward the leftover-cash math takes over.
 // Joint WROS monthly target in the 2026-12-07 plan.
 export const PLAN_WROS_TARGET = 4000;
-export const WROS_CASE_THROUGH_YM: [number, number] = STAGES[0].endYM;
+export const WROS_CASE_THROUGH_YM: [number, number] = [2028, 6];
+
+// One-time joint-filing tax refunds deposited into joint WROS (on top of the
+// normal monthly cash flow). Tax year 2026 refund in Apr 2027, tax year 2027
+// (Sydney had no income) in Apr 2028; none after that.
+export const TAX_REFUNDS: { ym: [number, number]; amount: number }[] = [
+  { ym: [2027, 4], amount: 10_000 },
+  { ym: [2028, 4], amount: 10_000 },
+];
 
 // ── Fixed income assumptions ─────────────────────────────────────────────────
 export const HARRY_BASE_NOW = 165_000;
 export const HARRY_BASE_APR2027 = 183_750;
 export const HARRY_RAISE_DATE = { year: 2027, month: 4 };
 const HARRY_RAISE_PCT = 0.05;
+export const SYDNEY_RESIDENCY_START_YM: [number, number] = [2028, 6];
+export const SYDNEY_ATTENDING_START_YM: [number, number] = [2033, 6];
+export const SYDNEY_RESIDENCY_SALARY = 75_000;
+export const SYDNEY_ATTENDING_SALARY = 275_000;
 const SYDNEY_ATTENDING_RAISE = 0.03;
 
 const RENT_START_YM: [number, number] = [2028, 7];
@@ -105,16 +139,22 @@ export const MATCH_CAP_PCT_OF_BASE = 0.06;
 // Employer HSA contribution, per year, on top of the employee portion.
 export const HSA_EMPLOYER_ANNUAL = 825;
 
-function harryBase(year: number, month: number): number {
-  if (year < HARRY_RAISE_DATE.year || (year === HARRY_RAISE_DATE.year && month < HARRY_RAISE_DATE.month)) return HARRY_BASE_NOW;
-  if (year === 2027) return HARRY_BASE_APR2027;
-  return HARRY_BASE_APR2027 * Math.pow(1 + HARRY_RAISE_PCT, year - 2027);
+const ymIdx = (y: number, m: number) => y * 12 + (m - 1);
+
+// Raises land every April: $165k until Mar 2027, $183,750 from Apr 2027, then +5% each April.
+export function harryBase(year: number, month: number): number {
+  if (ymIdx(year, month) < ymIdx(HARRY_RAISE_DATE.year, HARRY_RAISE_DATE.month)) return HARRY_BASE_NOW;
+  const raisesSinceApr2027 = Math.floor((ymIdx(year, month) - ymIdx(HARRY_RAISE_DATE.year, HARRY_RAISE_DATE.month)) / 12);
+  return HARRY_BASE_APR2027 * Math.pow(1 + HARRY_RAISE_PCT, raisesSinceApr2027);
 }
-function sydneyBase(year: number): number {
-  if (year < 2028) return 0;
-  if (year < 2032) return 75_000;
-  if (year < 2034) return 100_000;
-  return 275_000 * Math.pow(1 + SYDNEY_ATTENDING_RAISE, year - 2034);
+// $0 before Jun 2028; flat residency salary Jun 2028–May 2033; attending salary
+// from Jun 2033, raised every June.
+export function sydneyBase(year: number, month: number): number {
+  const i = ymIdx(year, month);
+  if (i < ymIdx(...SYDNEY_RESIDENCY_START_YM)) return 0;
+  if (i < ymIdx(...SYDNEY_ATTENDING_START_YM)) return SYDNEY_RESIDENCY_SALARY;
+  const raises = Math.floor((i - ymIdx(...SYDNEY_ATTENDING_START_YM)) / 12);
+  return SYDNEY_ATTENDING_SALARY * Math.pow(1 + SYDNEY_ATTENDING_RAISE, raises);
 }
 // The $120k-$250k band is calibrated to Harry's real paycheck: $165k base minus
 // $825/mo 401k and $306.25/mo HSA leaves $12,618.75/mo taxable, and net pay is
@@ -139,6 +179,9 @@ function stageForYM(year: number, month: number): StageKey {
   return 'attending';
 }
 
+const refundFor = (y: number, m: number) =>
+  TAX_REFUNDS.filter(r => r.ym[0] === y && r.ym[1] === m).reduce((sum, r) => sum + r.amount, 0);
+
 // Resolve a "max"/"amount" allocation to a MONTHLY dollar figure.
 function monthlyAlloc(a: Alloc, maxAnnual: number, baseAnnual = 0): number {
   if (a.mode === 'max') return maxAnnual / 12;
@@ -150,7 +193,7 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
   const now = etNow();
   const startYear = inp.anchorYM ? inp.anchorYM[0] : now.getFullYear();
   const startMonth = inp.anchorYM ? inp.anchorYM[1] : now.getMonth() + 1;
-  const endYear = 2037;
+  const endYear = PROJECTION_END_YEAR;
 
   const flat = inp.returnPct != null;
   const rates: AccountReturns = flat
@@ -171,14 +214,14 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
   const monthly: MonthPoint[] = [];
   const milestones: Milestone[] = [];
   const warnings: string[] = [];
-  const mYears: Record<number, string> = { 2032: 'End of residency', 2034: 'End of fellowship', 2036: '2 yrs attending' };
+  const mYears = MILESTONE_LABELS;
   const seenWarn = new Set<string>();
 
   for (let y = startYear; y <= endYear; y++) {
     const lim = irsLimits(y);
     for (let m = (y === startYear ? startMonth : 1); m <= 12; m++) {
       const stage = inp.stages[stageForYM(y, m)];
-      const hGross = harryBase(y, m), sGross = sydneyBase(y);
+      const hGross = harryBase(y, m), sGross = sydneyBase(y, m);
       const household = hGross + sGross;
 
       // Contributions (monthly). 401k employee portion is capped at the IRS max.
@@ -216,7 +259,8 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       k401 = k401 * (1 + m401) + h401 + s401 + match;
       hsa = hsa * (1 + mHsa) + hsaM + hsaEmployerM;
       roth = roth * (1 + mRoth) + roth1M + roth2M;
-      let wrosAdd = Math.max(0, wrosContrib) + wrosCash * mCash;
+      const refund = refundFor(y, m);
+      let wrosAdd = Math.max(0, wrosContrib) + refund + wrosCash * mCash;
       const topUp = Math.max(0, Math.min(wrosAdd, sleeveTarget - wrosCash));
       wrosCash += topUp; wrosAdd -= topUp;
       wrosInv = wrosInv * (1 + mWros) + wrosAdd;
@@ -225,7 +269,7 @@ export function runProjection(inp: ProjectionInputs): ProjectionResult {
       monthly.push({
         ym: `${y}-${String(m).padStart(2, '0')}`, year: y, month: m,
         k401, roth, hsa, wros, net: k401 + roth + hsa + wros,
-        in401k: h401 + s401 + match, inRoth: roth1M + roth2M, inHsa: hsaM + hsaEmployerM, inWros: Math.max(0, wrosContrib),
+        in401k: h401 + s401 + match, inRoth: roth1M + roth2M, inHsa: hsaM + hsaEmployerM, inWros: Math.max(0, wrosContrib), refund,
       });
 
       if (m === 12) {
@@ -247,8 +291,7 @@ export function defaultStages(): Record<StageKey, StageLevers> {
   return {
     now:        { harry401k: pct6(), sydney401k: off(),  hsa: hsaPlan(), roth1: off(), roth2: off(), spendMonthly: 4000 },
     residency:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 5600 },
-    fellowship: { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 6000 },
-    attending:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 8000 },
+    attending:  { harry401k: pct6(), sydney401k: maxA(), hsa: maxA(),    roth1: off(), roth2: off(), spendMonthly: 10000 },
   };
 }
 
