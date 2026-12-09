@@ -74,8 +74,8 @@ export const isRealIncome = (tx: Transaction): boolean => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Joint WROS holds an emergency-fund SPAXX position but is a taxable brokerage,
-// not retirement. Override account_type-based grouping for this account.
-export const BROKERAGE_OVERRIDE_NAMES = new Set(['Joint WROS Brokerage']);
+// not retirement. Match it by subtype so account renames don't break grouping.
+const isJointBrokerage = (acct: AccountLike): boolean => acct.account_subtype === 'joint';
 
 export type FinanceBucket = 'retirement' | 'brokerage' | 'cash' | 'credit' | 'other';
 
@@ -92,7 +92,7 @@ const isHSA = (acct: AccountLike): boolean =>
   (acct.institution || '').toLowerCase().includes('healthequity');
 
 export const bucketForAccount = (acct: AccountLike): FinanceBucket => {
-  if (BROKERAGE_OVERRIDE_NAMES.has(acct.account_name)) return 'brokerage';
+  if (isJointBrokerage(acct)) return 'brokerage';
   if (isHSA(acct)) return 'retirement';
   if (acct.account_type === 'retirement') return 'retirement';
   if (acct.account_type === 'brokerage') return 'brokerage';
