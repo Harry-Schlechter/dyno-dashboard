@@ -5,7 +5,7 @@ import {
 import {
   LineChart, Line, ComposedChart, Area, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine,
 } from 'recharts';
-import { ProjectionResult, PLAN_WROS_TARGET, MILESTONE_LABELS, tableYears, TAX_BENEFITS, PROJECTION_END_YEAR } from '../../lib/projection';
+import { ProjectionResult, PLAN_WROS_TARGET, MILESTONE_LABELS, tableYears, TAX_BENEFITS, PROJECTION_END_YEAR, HOUSING, mortgagePayment, HARRY_BONUS_PCT } from '../../lib/projection';
 import {
   SCENARIOS, SCENARIO_LABELS, Scenario, blendedRateRows, ASSET_RETURNS, ASSET_CLASS_LABELS, AssetClass, DEFAULT_WROS_CASH_SLEEVE,
 } from '../../lib/returnAssumptions';
@@ -82,7 +82,7 @@ const ScenarioProjection: React.FC<Props> = ({ runs, wrosCase, onWrosCase, wrosA
       <CardContent>
         <Typography variant="subtitle2">Where we'll be — pessimistic / average / optimistic returns</Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-          Year-end balances from now through {PROJECTION_END_YEAR} (Harry age 60), using the allocations below (defaults = the plan). Nominal dollars, pre-tax, no inflation adjustment; taxes are a flat effective rate; no student loans, withdrawals or house purchase are modeled, so every year is simply the balance if nothing were spent.
+          Year-end balances from now through {PROJECTION_END_YEAR} (Harry age 60), using the allocations below (defaults = the plan). Nominal dollars, pre-tax, no inflation adjustment; taxes are a flat effective rate; no student loans or withdrawals are modeled (the home is a spending line only, no down-payment withdrawal), so every year is the balance as if nothing had been withdrawn.
           Tax assumptions into WROS: {TAX_BENEFITS.refunds.map(r => `${fmtFull(r.amount)} refund in ${MONTH_ABBR[r.ym[1] - 1]} ${r.ym[0]}`).join(', ')}; plus +{fmtFull(TAX_BENEFITS.monthlyNetPayBoost.amount)}/mo take-home from withholding, {MONTH_ABBR[TAX_BENEFITS.monthlyNetPayBoost.fromYM[1] - 1]} {TAX_BENEFITS.monthlyNetPayBoost.fromYM[0]} through {MONTH_ABBR[TAX_BENEFITS.monthlyNetPayBoost.throughYM[1] - 1]} {TAX_BENEFITS.monthlyNetPayBoost.throughYM[0]}; nothing after that.
         </Typography>
 
@@ -113,8 +113,12 @@ const ScenarioProjection: React.FC<Props> = ({ runs, wrosCase, onWrosCase, wrosA
             <Line type="monotone" dataKey="optimistic" name="Total — optimistic" stroke={SCENARIO_COLORS.optimistic} strokeWidth={1.75} strokeDasharray="5 3" dot={false} />
           </ComposedChart>
         </ResponsiveContainer>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, mb: 2 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, mb: 0.5 }}>
           Net worth = these four investment accounts only (excludes cash savings, a home, and debt). Nominal dollars.
+          {' '}Net worth excludes home equity and does not subtract the down payment.
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+          Income: Harry's April raises follow an editable year-by-year table (<code>HARRY_RAISE_BY_YEAR</code>) plus a {HARRY_BONUS_PCT}% April bonus; Sydney's raises follow <code>SYDNEY_RAISE_BY_YEAR</code>. Housing: campus housing ($0) to Jun 2028; rent {fmtFull(HOUSING.rentStartMonthly)}/mo from Jul 2028, +{HOUSING.rentGrowthPct}% each July, through Dec {HOUSING.buyYM[0] - 1}; then a {fmtFull(HOUSING.homePrice)} home from Jan {HOUSING.buyYM[0]} ({HOUSING.downPaymentPct}% down, {HOUSING.mortgageYears}-yr at {HOUSING.mortgageRatePct}% = {fmtFull(mortgagePayment())}/mo P&I, plus {HOUSING.carryPctOfPricePerYear}%/yr of price for tax, insurance and maintenance, growing {HOUSING.carryGrowthPct}%/yr). The down payment is not withdrawn from the accounts.
         </Typography>
 
         {flatOverride && (

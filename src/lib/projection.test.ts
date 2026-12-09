@@ -1,6 +1,7 @@
 import { describe, test, expect } from '@jest/globals';
 import {
-  runProjection, defaultStages, LEGACY_FLAT_RETURN_PCT, STAGES, TAX_BENEFITS, monthlySpend, SPEND_NOW_FALLBACK, SPEND_GROWTH_PCT, SPEND_ATTENDING_STEP_UP_PCT, PROJECTION_END_YEAR, MILESTONE_LABELS, tableYears,
+  runProjection, defaultStages, LEGACY_FLAT_RETURN_PCT, STAGES, TAX_BENEFITS, monthlySpend, monthlyHousing, mortgagePayment, HOUSING, SPEND_NOW_MONTHLY, SPEND_GROWTH_PCT, SPEND_ATTENDING_STEP_UP_PCT,
+  HARRY_RAISE_BY_YEAR, SYDNEY_RAISE_BY_YEAR, harryBonusGross, PROJECTION_END_YEAR, MILESTONE_LABELS, tableYears,
   harryBase, sydneyBase,
 } from './projection';
 import { actualWrosAverage } from './wrosCases';
@@ -67,24 +68,50 @@ describe('scenario projection replay', () => {
     expect(sydneyBase(2033, 5)).toBe(75_000);
     expect(sydneyBase(2033, 6)).toBe(275_000);
     expect(sydneyBase(2034, 5)).toBe(275_000);
-    expect(sydneyBase(2034, 6)).toBeCloseTo(275_000 * 1.03, 6);
+    expect(sydneyBase(2034, 6)).toBeCloseTo(275_000 * 1.035, 6);
     expect(MILESTONE_LABELS[2028]).toBe('Sydney starts residency');
     expect(MILESTONE_LABELS[2033]).toBe('Sydney attending');
     expect(MILESTONE_LABELS[2034]).toBe('8-year mark');
     const r = runs.average;
     const m = (ym: string) => r.monthly.find(p => p.ym === ym)!;
     expect(m('2028-06').in401k).toBeGreaterThan(m('2028-05').in401k + 1000);
-    expect(r.milestones.map(x => x.year)).toEqual([2028, 2030, 2033, 2034, 2040, 2050, 2061]);
+    expect(r.milestones.map(x => x.year)).toEqual([2028, 2030, 2033, 2034, 2035, 2040, 2050, 2061]);
   });
 
-  test('Harry: $165k, $183,750 from Apr 2027, then +5% only each April', () => {
+  test('Harry: $165k, $183,750 from Apr 2027, then HARRY_RAISE_BY_YEAR applied each April', () => {
     expect(harryBase(2027, 3)).toBe(165_000);
     expect(harryBase(2027, 4)).toBe(183_750);
-    expect(harryBase(2027, 12)).toBe(183_750);
     expect(harryBase(2028, 3)).toBe(183_750);
-    expect(harryBase(2028, 4)).toBeCloseTo(183_750 * 1.05, 6);
-    expect(harryBase(2029, 3)).toBeCloseTo(183_750 * 1.05, 6);
-    expect(harryBase(2029, 4)).toBeCloseTo(183_750 * 1.05 ** 2, 6);
+    expect(harryBase(2028, 4)).toBeCloseTo(183_750 * 1.07, 6);
+    expect(harryBase(2029, 3)).toBeCloseTo(183_750 * 1.07, 6);
+    expect(harryBase(2029, 4)).toBeCloseTo(183_750 * 1.07 * 1.06, 6);
+    expect(harryBase(2030, 4) / harryBase(2030, 3)).toBeCloseTo(1.10, 6);
+    expect(harryBase(2036, 4) / harryBase(2036, 3)).toBeCloseTo(1.08, 6);
+    expect(harryBase(2061, 12)).toBeCloseTo(harryBase(2061, 4), 6);
+    const pcts = Object.values(HARRY_RAISE_BY_YEAR);
+    expect(new Set(pcts).size).toBeGreaterThan(5);
+    expect(Math.max(...Object.entries(HARRY_RAISE_BY_YEAR).filter(([y]) => +y >= 2051).map(([, v]) => v))).toBeLessThanOrEqual(3.5);
+    for (let y = 2028; y <= 2061; y++) expect(HARRY_RAISE_BY_YEAR[y]).toBeGreaterThan(0);
+  });
+
+  test('Sydney attending raises follow SYDNEY_RAISE_BY_YEAR each June from 2034', () => {
+    expect(sydneyBase(2034, 5)).toBe(275_000);
+    expect(sydneyBase(2034, 6)).toBeCloseTo(275_000 * 1.035, 6);
+    expect(sydneyBase(2035, 5)).toBeCloseTo(275_000 * 1.035, 6);
+    expect(sydneyBase(2035, 6)).toBeCloseTo(275_000 * 1.035 * 1.03, 6);
+    for (let y = 2034; y <= 2061; y++) expect(SYDNEY_RAISE_BY_YEAR[y]).toBeGreaterThanOrEqual(3);
+  });
+
+  test('Harry bonus: 10% of the base in effect before the April raise, paid each April, net of the flat tax rate', () => {
+    expect(harryBonusGross(2027, 4)).toBeCloseTo(16_500, 6);
+    expect(harryBonusGross(2028, 4)).toBeCloseTo(18_375, 6);
+    expect(harryBonusGross(2029, 4)).toBeCloseTo(0.1 * 183_750 * 1.07, 6);
+    expect(harryBonusGross(2027, 5)).toBe(0);
+    const months = runs.average.monthly.filter(p => p.bonus > 0).map(p => p.ym.slice(5));
+    expect(new Set(months)).toEqual(new Set(['04']));
+    const b2027 = runs.average.monthly.find(p => p.ym === '2027-04')!.bonus;
+    expect(b2027).toBeGreaterThan(10_000);
+    expect(b2027).toBeLessThan(16_500);
   });
 
   test('tax refund lands in WROS in exactly Apr 2027 and nowhere else', () => {
@@ -113,25 +140,55 @@ describe('scenario projection replay', () => {
     for (const ym of ['2028-06', '2030-01']) expect(inW(withB, ym) - inW(withoutB, ym)).toBeCloseTo(0, 6);
   });
 
-  test('spending path: flat to 2028, steady growth, rent from Jul 2028, +20% step-up in Jun 2033', () => {
-    const sp = (y: number, m: number) => monthlySpend(y, m, 7800, 4, 20);
-    expect(sp(2026, 12)).toBe(7800);
-    expect(sp(2028, 6)).toBe(7800);
-    expect(sp(2028, 7)).toBe(7800 + 2500);
-    const g = (y: number) => 7800 * 1.04 ** (y - 2028);
-    const rent = (y: number) => 2500 * 1.05 ** (y - 2028);
-    expect(sp(2033, 5)).toBeCloseTo(g(2033) + rent(2033), 6);
-    expect(sp(2033, 6)).toBeCloseTo(g(2033) * 1.2 + rent(2033), 6);
-    expect(sp(2040, 1)).toBeCloseTo(g(2040) * 1.2 + rent(2040), 6);
-    expect(SPEND_NOW_FALLBACK).toBe(7800);
+  test('spending path: $5,500 baseline flat to 2028, 4% growth, +20% step-up in Jun 2033, housing on top', () => {
+    const base0 = (y: number, m: number) => monthlySpend(y, m, 5500, 4, 20) - monthlyHousing(y, m).total;
+    expect(base0(2026, 12)).toBeCloseTo(5500, 6);
+    expect(base0(2028, 6)).toBeCloseTo(5500, 6);
+    expect(base0(2033, 5)).toBeCloseTo(5500 * 1.04 ** 5, 6);
+    expect(base0(2033, 6)).toBeCloseTo(5500 * 1.04 ** 5 * 1.2, 6);
+    expect(base0(2040, 1)).toBeCloseTo(5500 * 1.04 ** 12 * 1.2, 6);
+    expect(SPEND_NOW_MONTHLY).toBe(5500);
     expect(SPEND_GROWTH_PCT).toBe(4);
     expect(SPEND_ATTENDING_STEP_UP_PCT).toBe(20);
     expect(Object.values(defaultStages()).every(st => !('spendMonthly' in st))).toBe(true);
   });
 
+  test('housing: $0 to Jun 2028, rent $2,500 from Jul 2028 growing 3.5% each July, mortgage from Jan 2035', () => {
+    expect(monthlyHousing(2026, 12).total).toBe(0);
+    expect(monthlyHousing(2028, 6).total).toBe(0);
+    expect(monthlyHousing(2028, 7).rent).toBe(2500);
+    expect(monthlyHousing(2029, 6).rent).toBe(2500);
+    expect(monthlyHousing(2029, 7).rent).toBeCloseTo(2500 * 1.035, 6);
+    expect(monthlyHousing(2034, 12).rent).toBeCloseTo(2500 * 1.035 ** 6, 6);
+    expect(monthlyHousing(2034, 12).mortgage).toBe(0);
+    const jan35 = monthlyHousing(2035, 1);
+    expect(jan35.rent).toBe(0);
+    expect(jan35.mortgage).toBeCloseTo(12_641.36, 1);
+    expect(mortgagePayment()).toBeCloseTo(12_641.36, 1);
+    expect(jan35.carry).toBeCloseTo(2_500_000 * 0.0175 / 12, 6);
+    expect(monthlyHousing(2035, 12).mortgage).toBeCloseTo(jan35.mortgage, 6);
+    expect(monthlyHousing(2036, 1).carry).toBeCloseTo(jan35.carry * 1.03, 6);
+    expect(monthlyHousing(2040, 6).total).toBeCloseTo(12_641.36 + 2_500_000 * 0.0175 / 12 * 1.03 ** 5, 1);
+    expect(HOUSING.buyYM).toEqual([2035, 1]);
+    const m = (ym: string) => runs.average.monthly.find(p => p.ym === ym)!;
+    expect(m('2028-12').housing).toBeCloseTo(2500, 6);
+    expect(m('2035-01').housing).toBeCloseTo(jan35.total, 6);
+    expect(m('2034-12').housing).toBeLessThan(4000);
+  });
+
+  test('leftover WROS stays positive through 2061 in the default plan; shortfalls are clamped at $0 and warned', () => {
+    const stage = runProjection({ ...base, scenario: 'average', wrosMonthly: null });
+    expect(stage.warnings).toEqual([]);
+    expect(stage.monthly.every(p => p.inWros > 0)).toBe(true);
+    const tight = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 14000 });
+    expect(tight.monthly.every(p => p.inWros >= 0)).toBe(true);
+    expect(tight.monthly.some(p => p.inWros === 0)).toBe(true);
+    expect(tight.warnings.length).toBe(1);
+  });
+
   test('higher current spend or higher growth lowers the stage-math WROS balance', () => {
-    const hi = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 9000 });
-    const lo = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 6000 });
+    const hi = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 8000 });
+    const lo = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendNowMonthly: 5000 });
     expect(at(hi, 2040).wros).toBeLessThan(at(lo, 2040).wros);
     const fast = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendInflationPct: 6 });
     const slow = runProjection({ ...base, scenario: 'average', wrosMonthly: null, spendInflationPct: 2 });

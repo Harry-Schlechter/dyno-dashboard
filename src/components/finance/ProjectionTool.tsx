@@ -9,7 +9,7 @@ import {
 } from 'recharts';
 import {
   runProjection, defaultStages, DEFAULT_GLOBALS, LEGACY_FLAT_RETURN_PCT, PLAN_WROS_TARGET, STAGES, StageKey, StageLevers, Alloc, MonthPoint,
-  tableYears, MILESTONE_LABELS, PROJECTION_END_YEAR, SPEND_NOW_FALLBACK, SPEND_ATTENDING_STEP_UP_PCT,
+  tableYears, MILESTONE_LABELS, PROJECTION_END_YEAR, SPEND_NOW_MONTHLY, SPEND_ATTENDING_STEP_UP_PCT, HOUSING,
 } from '../../lib/projection';
 import { SCENARIOS, Scenario } from '../../lib/returnAssumptions';
 import { WrosActual, wrosCashSleeve as liveWrosCashSleeve } from '../../lib/wrosCases';
@@ -132,9 +132,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
 
   const [stages, setStages] = useState(defaultStages());
   const [globals, setGlobals] = useState(DEFAULT_GLOBALS);
-  const liveSpend = actualSpend && actualSpend > 0 ? Math.round(actualSpend / 50) * 50 : SPEND_NOW_FALLBACK;
   const [spendOverride, setSpendOverride] = useState<number | null>(null);
-  const spendNow = spendOverride ?? liveSpend;
+  const spendNow = spendOverride ?? SPEND_NOW_MONTHLY;
   const [wrosCase, setWrosCase] = useState<WrosCase>('target');
   const cashSleeve = useMemo(() => liveWrosCashSleeve(accounts, holdings), [accounts, holdings]);
   const wrosMonthly = wrosCase === 'target' ? PLAN_WROS_TARGET : wrosCase === 'actual' && wrosActual ? wrosActual.monthly : null;
@@ -144,8 +143,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
   // BASELINE — the locked aspirational plan (default allocations). Drives the
   // top cards + graph + the table's "Plan" column. NOT affected by the sliders.
   const baseline = useMemo(
-    () => runProjection({ ...start, ...DEFAULT_GLOBALS, spendNowMonthly: liveSpend, scenario: 'average', wrosMonthly: PLAN_WROS_TARGET, wrosCashSleeve: cashSleeve, stages: defaultStages() }),
-    [start, cashSleeve, liveSpend],
+    () => runProjection({ ...start, ...DEFAULT_GLOBALS, scenario: 'average', wrosMonthly: PLAN_WROS_TARGET, wrosCashSleeve: cashSleeve, stages: defaultStages() }),
+    [start, cashSleeve],
   );
 
   // SCENARIO — re-anchored off the latest REAL snapshot balance (so the forward
@@ -247,7 +246,7 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
         Financial future — plan vs. reality
       </Typography>
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-        Cards & chart show the <b>locked plan</b> at average-case returns (6% 401(k) + 3% match, $4,500 HSA, no Roth, spend = your trailing 3-month actual, growing from 2028) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
+        Cards & chart show the <b>locked plan</b> at average-case returns (6% 401(k) + 3% match, $4,500 HSA, no Roth, $5,500/mo baseline spend plus housing, growing from 2028) and your real snapshots — they don't move when you play with the sliders. The <b>table below</b> is where you experiment: change future allocations and watch the years recompute.
       </Typography>
 
       {/* ── FIXED TOP: baseline plan + real data (not touched by sliders) ── */}
@@ -323,7 +322,8 @@ const ProjectionTool: React.FC<{ accounts: FinancialAccount[]; holdings?: Invest
             </Grid>
             <Grid size={{ xs: 6 }}>
               <Typography variant="caption" color="text.secondary">
-                Spending today: <b>{fmtFull(spendNow)}/mo</b> {spendOverride === null ? `(trailing 3-month actual${actualSpend ? '' : ' fallback'}; ` : '(override; '}$4,000 plan budget). Rent added from mid-2028; +{SPEND_ATTENDING_STEP_UP_PCT}% when Sydney starts attending (Jun 2033).
+                Baseline spending today (excludes housing): <b>{fmtFull(spendNow)}/mo</b>{spendOverride === null ? '' : ' (override)'}. Housing is separate: campus housing to Jun 2028, rent from Jul 2028, a {fmtFull(HOUSING.homePrice)} home from Jan {HOUSING.buyYM[0]}. +{SPEND_ATTENDING_STEP_UP_PCT}% baseline step-up when Sydney starts attending (Jun 2033).
+                {actualSpend ? ` For reference only (not used): your trailing 3-month actual spend is ${fmtFull(actualSpend)}/mo.` : ''}
               </Typography>
               <Slider size="small" min={3000} max={12000} step={100} value={spendNow}
                 onChange={(_, v) => setSpendOverride(v as number)} />
