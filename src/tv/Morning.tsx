@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Screen, Dots } from './ui';
 import { TvLocation } from './useTvState';
 import TvDashboard from './TvDashboard';
@@ -21,19 +21,7 @@ const STEPS = [
 const HOME_LIVE_MS = 5000;
 
 const Morning: React.FC<Props> = ({ userId, location, step }) => {
-  const remote = Math.min(Math.max(0, Math.floor(step) || 0), STEPS.length - 1);
-  const [local, setLocal] = useState<number | null>(null);
-  useEffect(() => { setLocal(null); }, [remote]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const d = e.key === 'ArrowRight' ? 1 : -1;
-      setLocal(prev => Math.min(Math.max((prev ?? remote) + d, 0), STEPS.length - 1));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [remote]);
-  const i = local ?? remote;
+  const i = Math.min(Math.max(0, Math.floor(step) || 0), STEPS.length - 1);
   const cur = STEPS[i];
   if (cur.key === 'home') return <TvDashboard userId={userId} liveMs={HOME_LIVE_MS} />;
   return (
