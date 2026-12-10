@@ -7,12 +7,25 @@ import StreakBadges from '../components/home/StreakBadges';
 import AddTaskWidget from '../components/home/AddTaskWidget';
 import { etNow, etToday } from '../lib/et';
 import { supabase } from '../lib/supabase';
+import { LiveTickContext } from '../lib/liveTick';
 import { C } from './ui';
 
-const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
+// liveMs: when set (morning flow), widgets silently re-read their live tables on that interval and on realtime changes.
+const TvDashboard: React.FC<{ userId: string; liveMs?: number }> = ({ userId, liveMs }) => {
   const [now, setNow] = useState(etNow());
   const [refreshKey, setRefreshKey] = useState(0);
+  const [tick, setTick] = useState(0);
   const lastBriefingRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!liveMs) return;
+    const t = setInterval(() => setTick(k => k + 1), liveMs);
+    const ch = supabase.channel('tvdash_live');
+    ['agent_briefings', 'recovery_scores', 'sleep', 'agent_observations'].forEach(table =>
+      ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `user_id=eq.${userId}` }, () => setTick(k => k + 1)));
+    ch.subscribe();
+    return () => { clearInterval(t); supabase.removeChannel(ch); };
+  }, [liveMs, userId]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(etNow()), 60_000);
@@ -50,6 +63,7 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
   });
 
   return (
+    <LiveTickContext.Provider value={tick}>
     <div key={refreshKey} style={{
       width: 1920, height: 1080,
       background: C.bg, color: C.text,
@@ -108,6 +122,7 @@ const TvDashboard: React.FC<{ userId: string }> = ({ userId: _userId }) => {
         </div>
       </div>
     </div>
+    </LiveTickContext.Provider>
   );
 };
 

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { C, Row, Empty, Card, SectionLabel } from './ui';
 import TaskRow, { TaskGrid } from '../components/tasks/TaskRow';
 import { TvLocation, etDate } from './useTvState';
-import WeatherCard from './Weather';
+import WeatherStep from './Weather';
 
 // ── Live data helper ────────────────────────────────────────────────────────
 // Every slide re-reads on a short poll and on realtime changes. Realtime only fires for tables that are in the
@@ -47,8 +47,6 @@ const dayOffset = (n: number) => etDate(new Date(Date.now() + n * 86400e3));
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
-const clamp2: React.CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' };
-
 async function loadTodayEvents(userId: string, today: string) {
   const from = new Date(Date.now() - 36 * 3600e3).toISOString();
   const to = new Date(Date.now() + 36 * 3600e3).toISOString();
@@ -72,144 +70,20 @@ const EventRows: React.FC<{ events: any[] }> = ({ events }) => (
   </>
 );
 
-// ── 1. Today: weather, calendar, recovery/sleep, forecast + insights, filed list ──
-
-const BAND_COLOR: Record<string, string> = { green: C.good, yellow: C.warn, red: C.bad };
-const SEV_COLOR: Record<string, string> = { high: C.bad, critical: C.bad, medium: C.warn, low: C.accent };
-const METRIC_LABEL: Record<string, string> = { train_day: 'Train day', recovery_band: 'Recovery', sleep_hours: 'Sleep' };
-const FORECAST_METRICS = Object.keys(METRIC_LABEL);
-
-const KIND_LABEL: Record<string, string> = {
-  calendar_added: 'Calendar', calendar_deleted: 'Calendar', calendar_moved: 'Calendar',
-  task_added: 'Task', task_updated: 'Task', task_completed: 'Task', queued_task: 'Dyno task',
-  checkin: 'Check-in', reminder_added: 'Reminder', meal_logged: 'Meal', drink_logged: 'Drink',
-  journal: 'Journal', note: 'Note', finance_note: 'Finance', other: 'Filed',
-};
+// ── 1. Today: full weather graphic (left) + today's calendar (right) ──────
 
 export const TodayStep: React.FC<{ userId: string; location: TvLocation }> = ({ userId, location }) => {
   const today = etDate();
-
-  const day = useLive(userId, ['calendar_events', 'recovery_scores', 'sleep', 'agent_observations', 'predictions'], 8000, async () => {
-    const [events, rec, slp, obs, preds] = await Promise.all([
-      loadTodayEvents(userId, today),
-      supabase.from('recovery_scores')
-        .select('score,band,hrv_rmssd,hrv_baseline,resting_hr,rhr_baseline,flags')
-        .eq('user_id', userId).eq('date', today).limit(1),
-      supabase.from('sleep')
-        .select('hours,efficiency_pct,deep_sleep_min,rem_sleep_min')
-        .eq('user_id', userId).eq('date', today).limit(1),
-      supabase.from('agent_observations')
-        .select('id,title,kind,severity,pinned,expires_at,created_at')
-        .eq('user_id', userId).eq('status', 'active').is('dismissed_at', null).neq('kind', 'forecast')
-        .order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(15),
-      supabase.from('predictions')
-        .select('metric,predicted,made_on,target_date')
-        .eq('user_id', userId).is('scored_at', null).gte('made_on', dayOffset(-3))
-        .order('made_on', { ascending: false }).limit(30),
-    ]);
-    const nowIso = new Date().toISOString();
-    const seen = new Set<string>();
-    const forecast = rows(preds).filter((p: any) => {
-      if (!FORECAST_METRICS.includes(p.metric) || seen.has(p.metric)) return false;
-      seen.add(p.metric);
-      return true;
-    }).sort((a: any, b: any) => FORECAST_METRICS.indexOf(a.metric) - FORECAST_METRICS.indexOf(b.metric));
-    return {
-      events,
-      rec: rows(rec)[0] || null,
-      slp: rows(slp)[0] || null,
-      insights: rows(obs).filter((o: any) => !o.expires_at || o.expires_at > nowIso).slice(0, 4),
-      forecast,
-    };
-  });
-
-  const filed = useLive(userId, ['morning_flow_actions'], 4000, async () =>
-    rows(await supabase.from('morning_flow_actions')
-      .select('id,kind,summary,created_at')
-      .eq('user_id', userId).eq('date', today).order('created_at', { ascending: false })));
-
-  const rec = day?.rec;
-  const slp = day?.slp;
-  const bandColor = rec ? BAND_COLOR[rec.band] || C.text : C.dim;
-  const flags: string[] = (rec?.flags || []).map((f: string) => f.replace(/_/g, ' '));
+  const events = useLive(userId, ['calendar_events'], 8000, () => loadTodayEvents(userId, today));
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 1.1fr 0.85fr', gap: 20 }}>
-      {/* Weather + recovery/sleep */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minHeight: 0 }}>
-        <Card><WeatherCard loc={location} /></Card>
-        <Card style={{ flex: 1 }}>
-          <SectionLabel>🫀 Recovery & sleep</SectionLabel>
-          {!day && <div style={{ fontSize: 28, color: C.dim }}>Loading…</div>}
-          {day && !rec && !slp && <div style={{ fontSize: 28, color: C.dim }}>No recovery or sleep data yet today</div>}
-          {rec && (
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 18 }}>
-              <div style={{ fontSize: 88, fontWeight: 800, lineHeight: 1, color: bandColor }}>{rec.score}</div>
-              <div style={{ fontSize: 32, color: bandColor, textTransform: 'capitalize' }}>{rec.band}</div>
-            </div>
-          )}
-          {rec && (
-            <div style={{ fontSize: 26, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
-              {rec.hrv_rmssd != null && <>HRV {Math.round(rec.hrv_rmssd)} ms{rec.hrv_baseline != null ? ` (base ${Math.round(rec.hrv_baseline)})` : ''} · </>}
-              {rec.resting_hr != null && <>RHR {Math.round(rec.resting_hr)}{rec.rhr_baseline != null ? ` (base ${Math.round(rec.rhr_baseline)})` : ''}</>}
-            </div>
-          )}
-          {flags.length > 0 && <div style={{ fontSize: 24, color: C.warn, marginTop: 6 }}>⚠ {flags.join(' · ')}</div>}
-          {slp && (
-            <div style={{ fontSize: 30, marginTop: 14 }}>
-              😴 {slp.hours}h
-              <span style={{ color: C.dim, fontSize: 26 }}>
-                {slp.efficiency_pct != null ? ` · ${Math.round(slp.efficiency_pct)}% eff` : ''}
-                {slp.deep_sleep_min != null ? ` · deep ${slp.deep_sleep_min}m` : ''}
-                {slp.rem_sleep_min != null ? ` · REM ${slp.rem_sleep_min}m` : ''}
-              </span>
-            </div>
-          )}
-        </Card>
+    <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1.55fr 1fr', gap: 28 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+        <WeatherStep loc={location} />
       </div>
-
-      {/* Calendar + forecast + insights */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minHeight: 0 }}>
-        <Card style={{ flex: 1 }}>
-          <SectionLabel>📅 Calendar</SectionLabel>
-          {day ? <EventRows events={day.events} /> : <div style={{ fontSize: 28, color: C.dim }}>Loading…</div>}
-        </Card>
-        <Card style={{ flex: '0 0 auto' }}>
-          <SectionLabel>🔮 Forecast & insights</SectionLabel>
-          {day && day.forecast.length === 0 && day.insights.length === 0 && (
-            <div style={{ fontSize: 28, color: C.dim }}>Nothing flagged</div>
-          )}
-          {day && day.forecast.length > 0 && (
-            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', marginBottom: 10 }}>
-              {day.forecast.map((p: any) => (
-                <div key={p.metric} style={{ fontSize: 28 }}>
-                  <span style={{ color: C.dim }}>{METRIC_LABEL[p.metric] || p.metric}: </span>{p.predicted}
-                </div>
-              ))}
-            </div>
-          )}
-          {day?.insights.map((o: any) => (
-            <div key={o.id} style={{ fontSize: 26, lineHeight: 1.3, padding: '4px 0', display: 'flex', gap: 12 }}>
-              <span style={{ color: SEV_COLOR[o.severity] || C.dim }}>●</span>
-              <span style={clamp2}>{o.title}</span>
-            </div>
-          ))}
-        </Card>
-      </div>
-
-      {/* Filed this morning */}
-      <Card style={{ display: 'flex', flexDirection: 'column' }}>
-        <SectionLabel>📝 Filed this morning</SectionLabel>
-        {!filed && <div style={{ fontSize: 28, color: C.dim }}>Loading…</div>}
-        {filed && filed.length === 0 && <div style={{ fontSize: 28, color: C.dim }}>Nothing filed yet</div>}
-        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-          {filed?.map((a: any) => (
-            <div key={a.id} style={{ padding: '6px 0', borderBottom: `1px solid ${C.panel2}` }}>
-              <div style={{ fontSize: 20, color: C.dim }}>{fmtTime(a.created_at)} · {KIND_LABEL[a.kind] || a.kind}</div>
-              <div style={{ fontSize: 26, lineHeight: 1.25, ...clamp2 }}>{a.summary}</div>
-            </div>
-          ))}
-        </div>
+      <Card style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <SectionLabel>📅 Calendar</SectionLabel>
+        {events ? <EventRows events={events} /> : <div style={{ fontSize: 28, color: C.dim }}>Loading…</div>}
       </Card>
     </div>
   );
