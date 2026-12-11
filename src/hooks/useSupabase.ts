@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import { supabase, USER_ID } from '../lib/supabase';
+import { LiveTickContext, LIVE_TABLES } from '../lib/liveTick';
 
 interface UseSupabaseOptions {
   table: string;
@@ -34,10 +35,18 @@ export function useSupabase<T = any>({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const tick = useContext(LiveTickContext);
+  const tickRef = useRef(tick);
+  const silentRef = useRef(false);
+
   const fetchData = useCallback(async () => {
     if (!enabled) return;
-    setLoading(true);
-    setError(null);
+    const silent = silentRef.current;
+    silentRef.current = false;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
 
     try {
       let query = supabase.from(table).select(select);
@@ -70,18 +79,29 @@ export function useSupabase<T = any>({
       const { data: result, error: err } = await query;
 
       if (err) throw err;
-      setData((result as T[]) || []);
+      const next = (result as T[]) || [];
+      setData(silent ? prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next) : next);
     } catch (err: any) {
-      setError(err.message || 'Failed to fetch data');
-      setData([]);
+      if (!silent) {
+        setError(err.message || 'Failed to fetch data');
+        setData([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [table, select, JSON.stringify(filters), order?.column, order?.ascending, limit, enabled, isView, skipUserFilter]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    if (tick === tickRef.current) return;
+    tickRef.current = tick;
+    if (!LIVE_TABLES.has(table)) return;
+    silentRef.current = true;
+    fetchData();
+  }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { data, loading, error, refetch: fetchData };
 }

@@ -77,7 +77,7 @@ const TvPage: React.FC = () => {
     case 'home':
       return <Stage><TvDashboard userId={user.id} /></Stage>;
     case 'morning':
-      return <Stage><Morning key={JSON.stringify(state.params)} userId={user.id} location={state.config.location} initialStep={Number(state.params.step) || 0} onFinish={() => setScene('home')} /></Stage>;
+      return <Stage><Morning userId={user.id} location={state.config.location} step={Number(state.params.step) || 0} /></Stage>;
     case 'blank':
       return <Stage><div style={{ position: 'fixed', inset: 0, background: '#000' }} /></Stage>;
     case 'ambient':

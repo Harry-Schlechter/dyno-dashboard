@@ -21,7 +21,10 @@ function normalize(row: any): TvState {
   };
 }
 
-/** Live scene state: initial fetch + realtime + 30s poll fallback. Creates the row if missing. */
+const POLL_MS = 30000;
+const MORNING_POLL_MS = 4000; // `tv.py scene morning --step N` writes the row directly; poll closely while the flow is on screen
+
+/** Live scene state: initial fetch + realtime + poll fallback (faster during the morning flow). Creates the row if missing. */
 export function useTvState(userId: string | undefined) {
   const [state, setState] = useState<TvState>(DEFAULT_STATE);
   const [ready, setReady] = useState(false);
@@ -36,10 +39,13 @@ export function useTvState(userId: string | undefined) {
       await supabase.from('tv_state').insert({ user_id: userRef.current });
       setState(DEFAULT_STATE);
     } else {
-      setState(normalize(data));
+      const next = normalize(data);
+      setState(s => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
     }
     setReady(true);
   }, []);
+
+  const pollMs = state.scene === 'morning' ? MORNING_POLL_MS : POLL_MS;
 
   useEffect(() => {
     if (!userId) return;
@@ -47,11 +53,20 @@ export function useTvState(userId: string | undefined) {
     const ch = supabase
       .channel('tv_state_' + userId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tv_state', filter: `user_id=eq.${userId}` },
-        (p: any) => p.new && setState(normalize(p.new)))
+        (p: any) => {
+          if (!p.new) return;
+          const next = normalize(p.new);
+          setState(s => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
+        })
       .subscribe();
-    const poll = setInterval(load, 30000);
-    return () => { clearInterval(poll); supabase.removeChannel(ch); };
+    return () => { supabase.removeChannel(ch); };
   }, [userId, load]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const poll = setInterval(load, pollMs);
+    return () => clearInterval(poll);
+  }, [userId, load, pollMs]);
 
   const setScene = useCallback(async (scene: string, params: Record<string, any> = {}) => {
     setState(s => ({ ...s, scene, params }));
