@@ -10,6 +10,10 @@ import {
   Timeline,
   Storage,
   Forum,
+  Tv,
+  Hub,
+  VerifiedUser,
+  ChatBubbleOutline,
 } from '@mui/icons-material';
 
 const ACCENT = '#5B8DEF';
@@ -27,22 +31,45 @@ const PILLARS = [
   {
     icon: Storage,
     title: 'Ingest',
-    body: 'Sleep, vitals and workouts sync from wearables; spending from bank feeds. Everything else gets typed into Telegram in plain language and parsed into structured rows.',
+    body: 'Sleep, vitals and workouts sync from Fitbit / Google Health; spending arrives through a daily bank feed (SimpleFIN) and is auto-categorized; the calendar syncs from Google. Everything else gets typed or spoken in plain language and parsed into structured rows.',
   },
   {
     icon: Insights,
     title: 'Observe',
-    body: 'An observation engine reads across every domain at once and writes down what it noticed. It describes, and deliberately never prescribes — no unsolicited advice.',
+    body: 'A pattern miner reads across every domain over long windows, computes candidate patterns deterministically, and has Claude write up the ones worth knowing — in plain language, with the evidence attached.',
   },
   {
     icon: Timeline,
     title: 'Predict & self-score',
-    body: 'The system commits to concrete forecasts for tomorrow, then grades itself against reality. Accuracy is published, including the misses.',
+    body: 'The system commits to forecasts for the day, the week and the months ahead, then grades them against what actually happened. Hit rates are visible, including the misses.',
   },
   {
     icon: RecordVoiceOver,
     title: 'Act',
-    body: 'Ten specialist personas you message in Telegram, a phone-call voice mode, and browser capture — all reading and writing the same database.',
+    body: 'One agent that can search the web, drive a browser, place phone calls and control the living-room TV. Anything that commits real money or speaks for me is proposed, approved by me, executed, and logged first.',
+  },
+];
+
+const ARCHITECTURE = [
+  {
+    icon: ChatBubbleOutline,
+    title: 'Surfaces',
+    body: 'iMessage, voice, the web dashboard, the living-room TV and a Chrome extension. Same agent and same memory behind each one.',
+  },
+  {
+    icon: Hub,
+    title: 'One agent, many skills',
+    body: 'A single agent, Dyno, on OpenClaw. Domain knowledge lives in skills it loads on demand — money, training, nutrition, travel, schedule, career and more. Long jobs are handed to background sub-agents that report progress and are watched for stalls.',
+  },
+  {
+    icon: VerifiedUser,
+    title: 'Tools behind an approval gate',
+    body: 'Web: search, plain fetch, then Firecrawl, then a real local Chrome, with a cloud browser as a last resort. Phone calls through Retell. Anything that books, buys, pays, sends or cancels needs my explicit OK and lands in an action log.',
+  },
+  {
+    icon: Storage,
+    title: 'Data & forecasts',
+    body: 'Supabase / Postgres holds the shared state. Scheduled jobs sync wearables, bank and calendar, then forecast, score the forecasts, and write the morning briefing. Everything is pinned to America/New_York.',
   },
 ];
 
@@ -55,7 +82,7 @@ const HIGHLIGHTS = [
   {
     label: 'Forecasts that grade themselves',
     to: '/patterns',
-    body: 'Five metrics predicted every night, scored the next morning. A hit rate you can audit is the difference between insight and horoscope.',
+    body: 'Recovery, sleep and training are forecast ahead of time and scored once the real data lands. A hit rate you can audit is the difference between insight and horoscope.',
   },
   {
     label: 'Anomaly explanation',
@@ -69,7 +96,7 @@ const HIGHLIGHTS = [
   },
 ];
 
-const STACK = ['React', 'TypeScript', 'MUI', 'Supabase / Postgres', 'Recharts', 'Claude + Groq', 'Netlify', 'Chrome MV3'];
+const STACK = ['React', 'TypeScript', 'MUI', 'Supabase / Postgres', 'Recharts', 'Claude (Anthropic)', 'OpenClaw', 'Retell', 'SimpleFIN', 'Netlify', 'Chrome MV3', 'Mac mini M6'];
 
 const DemoLandingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -90,14 +117,16 @@ const DemoLandingPage: React.FC = () => {
         </Typography>
 
         <Typography variant="h5" sx={{ color: 'text.secondary', maxWidth: 680, lineHeight: 1.6, mb: 1.5 }}>
-          A personal operating system that watches everything I measure — sleep, training,
-          money, mood — and tells me what it noticed.
+          A personal operating system built around one AI agent. It watches everything I
+          measure — sleep, training, money, mood — tells me what it noticed, and acts on
+          the real world when I ask.
         </Typography>
 
         <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 680, lineHeight: 1.7, mb: 4 }}>
           Most quantified-self tools give you dashboards and leave the thinking to you. This one
           does the thinking: it reads across domains that normally never touch, writes down
-          patterns worth knowing, predicts tomorrow, and keeps score of how often it was right.
+          patterns worth knowing, forecasts what is coming, and keeps score of how often it was
+          right. It answers over iMessage, voice, the TV and this dashboard.
         </Typography>
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
@@ -129,7 +158,7 @@ const DemoLandingPage: React.FC = () => {
         {/* ── How it works ─────────────────────────────────────────────── */}
         <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>How it works</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-          Four stages, running continuously.
+          Four stages, running continuously on an Apple Mac mini M6.
         </Typography>
 
         <Box
@@ -157,6 +186,35 @@ const DemoLandingPage: React.FC = () => {
                 </Typography>
               </Stack>
               <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>{title}</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>{body}</Typography>
+            </Card>
+          ))}
+        </Box>
+
+        {/* ── Architecture ─────────────────────────────────────────────── */}
+        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Architecture</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
+          One agent, not a roster of specialists. In order: surfaces talk to the agent, the agent
+          uses tools, and the tools read and write the data.
+        </Typography>
+
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' },
+            gap: 2,
+            mb: 7,
+          }}
+        >
+          {ARCHITECTURE.map(({ icon: Icon, title, body }, i) => (
+            <Card key={title} sx={{ p: 2.5, borderTop: `3px solid ${ACCENT}`, '&:hover': { transform: 'none' } }}>
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                <Icon sx={{ color: ACCENT }} fontSize="small" />
+                <Typography variant="overline" sx={{ color: 'text.secondary', letterSpacing: '0.08em' }}>
+                  {i + 1}
+                </Typography>
+              </Stack>
+              <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75, fontSize: '1.05rem' }}>{title}</Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>{body}</Typography>
             </Card>
           ))}
@@ -191,7 +249,7 @@ const DemoLandingPage: React.FC = () => {
         </Stack>
 
         {/* ── Surfaces ─────────────────────────────────────────────────── */}
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Four ways in</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>Five ways in</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
           The dashboard is the visual layer, not the whole system. Most of what it shows was
           captured somewhere else.
@@ -206,40 +264,52 @@ const DemoLandingPage: React.FC = () => {
           }}
         >
           <Card
-            onClick={() => navigate('/telegram')}
-            sx={{ p: 2.5, cursor: 'pointer', border: `1px solid ${ACCENT}44`, '&:hover': { transform: 'translateY(-2px)' } }}
+            sx={{ p: 2.5, gridColumn: { sm: '1 / -1' }, border: `1px solid ${ACCENT}44`, '&:hover': { transform: 'none' } }}
           >
             <Forum sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>
-              Telegram <Chip label="primary" size="small" sx={{ ml: 0.5, height: 18, fontSize: 10, bgcolor: 'rgba(91,141,239,0.15)', color: ACCENT }} />
+              iMessage <Chip label="primary" size="small" sx={{ ml: 0.5, height: 18, fontSize: 10, bgcolor: 'rgba(91,141,239,0.15)', color: ACCENT }} />
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Where the system actually lives. Ten agent personas, each owning a topic in one
-              supergroup — type "chicken salad bowl" and it becomes structured data. It also starts
-              conversations, rather than only answering them.
+              Where the system actually lives: one conversation with one agent. Type "chicken salad
+              bowl" and it becomes structured data. It also starts conversations — reminders,
+              briefings and approval requests land here rather than in a separate app.
             </Typography>
           </Card>
           <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
             <AutoAwesome sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>The dashboard</Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Eleven pages of charts and detail — plus Spaces, where agents publish pages they wrote themselves.
+              Charts and detail for health, finances, patterns and more — plus Spaces, where the
+              agent publishes pages it wrote itself. React, MUI and Supabase.
+            </Typography>
+          </Card>
+          <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
+            <Tv sx={{ color: ACCENT, mb: 1 }} />
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>The TV</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
+              A Fire Stick shows a full-screen page in the living room. The morning flow runs on it:
+              I talk or type to the agent, which files each item as I go, and a day synthesis
+              (calendar, forecast, briefing) is written once I wrap up.
             </Typography>
           </Card>
           <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
             <RecordVoiceOver sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>Voice</Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              A hands-free phone-call mode. Small talk routes to a fast model in ~250ms; real questions
-              route to an agent with database access.
+              Hands-free Talk mode on the Mac and iPhone. It is the same agent with the same memory
+              and skills as iMessage; anything that needs tools is routed to it.
             </Typography>
           </Card>
-          <Card sx={{ p: 2.5, '&:hover': { transform: 'none' } }}>
+          <Card
+            onClick={() => navigate('/extension')}
+            sx={{ p: 2.5, cursor: 'pointer', '&:hover': { transform: 'translateY(-2px)' } }}
+          >
             <Extension sx={{ color: ACCENT, mb: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>Chrome extension</Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.65 }}>
-              Capture a page, a selection or a thought into the system from anywhere, without
-              breaking flow to open the app.
+              A side panel, new-tab page and selection bar: capture a page, a selection or a
+              thought into the system from anywhere, without breaking flow to open the app.
             </Typography>
           </Card>
         </Box>
