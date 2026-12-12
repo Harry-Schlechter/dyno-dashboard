@@ -229,7 +229,10 @@ export async function archiveNote(id: string): Promise<void> {
   if (error) console.warn('[dyno cockpit] archiveNote', error.message);
 }
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+const etDayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const todayISO = () => etDayFmt.format(new Date());
 
 export async function fetchLatestBriefing(): Promise<Briefing | null> {
   const { data, error } = await getSupabase()

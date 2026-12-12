@@ -33,12 +33,12 @@ interface ActiveSession {
 
 let active: ActiveSession | null = null;
 
+const etDayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 function todayLocalISO(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return etDayFmt.format(new Date());
 }
 
 function hostOf(u: string): string {

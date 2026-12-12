@@ -55,7 +55,7 @@ function log(...args) {
 // daysLeft is as of capturedOn; carried-forward rows were captured weeks ago, so show what is left TODAY.
 function remainingDays(o) {
   if (o.daysLeft == null || !o.capturedOn) return o.daysLeft;
-  const elapsed = Math.round((new Date(todayIso() + 'T00:00:00') - new Date(o.capturedOn + 'T00:00:00')) / 86400000);
+  const elapsed = Math.round((new Date(todayIso() + 'T00:00:00Z') - new Date(o.capturedOn + 'T00:00:00Z')) / 86400000);
   return o.daysLeft - elapsed;
 }
 
@@ -354,7 +354,7 @@ function buildMarkdown(all, capturedDate) {
   }
   const all = [...carriedForward, ...allNew];
 
-  const capturedDate = new Date().toISOString().slice(0, 10);
+  const capturedDate = todayIso();
   const yearMonth = capturedDate.slice(0, 7);
   const md = buildMarkdown(all, capturedDate);
 

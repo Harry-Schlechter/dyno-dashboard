@@ -32,7 +32,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
-const { loadPriorState, findMostRecentArchive } = require('./incremental');
+const { todayIso, loadPriorState, findMostRecentArchive } = require('./incremental');
 
 const VPS_HOST = 'dyno';
 const VPS_OFFERS_DIR = '/root/openclaw/personas/financial-advisor/offers';
@@ -71,14 +71,13 @@ function parseOfferText(raw) {
   };
 }
 
-function expiryStillValid(expiresStr, today) {
+function expiryStillValid(expiresStr, todayStr) {
   if (!expiresStr) return false; // no date to trust -- re-verify
   const m = expiresStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if (!m) return false;
   let [, mo, da, yr] = m;
   if (yr.length === 2) yr = '20' + yr;
-  const expiryDate = new Date(`${yr}-${mo.padStart(2, '0')}-${da.padStart(2, '0')}T00:00:00`);
-  return expiryDate > today;
+  return `${yr}-${mo.padStart(2, '0')}-${da.padStart(2, '0')}` > todayStr;
 }
 
 async function readAllOfferCards(page) {
@@ -187,7 +186,7 @@ function buildMarkdown(offers, capturedDate) {
   if (priorArchive) {
     try {
       const records = JSON.parse(fs.readFileSync(priorArchive, 'utf8'));
-      const today = new Date();
+      const today = todayIso();
       carriedForward = records.filter(r => expiryStillValid(r.expires, today));
     } catch (e) { /* no valid prior state -- full run */ }
   }
@@ -199,7 +198,7 @@ function buildMarkdown(offers, capturedDate) {
   const newOffers = await runCombinedPass(page, skipMerchants);
   const offers = [...carriedForward, ...newOffers];
 
-  const capturedDate = new Date().toISOString().slice(0, 10);
+  const capturedDate = todayIso();
   const yearMonth = capturedDate.slice(0, 7);
   const md = buildMarkdown(offers, capturedDate);
 

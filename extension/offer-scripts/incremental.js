@@ -21,14 +21,19 @@
 
 const fs = require('fs');
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+// Everything is America/New_York: never the UTC day or the machine's timezone.
+const etDayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function todayIso(now = new Date()) {
+  return etDayFmt.format(now);
 }
 
 function isStillValid(record, todayStr) {
   if (record.daysLeft == null || !record.capturedOn) return false; // no expiry info -- treat as needing re-verification
-  const capturedDate = new Date(record.capturedOn + 'T00:00:00');
-  const today = new Date(todayStr + 'T00:00:00');
+  const capturedDate = new Date(record.capturedOn + 'T00:00:00Z');
+  const today = new Date(todayStr + 'T00:00:00Z');
   const daysSinceCaptured = Math.floor((today - capturedDate) / (1000 * 60 * 60 * 24));
   const daysRemaining = record.daysLeft - daysSinceCaptured;
   return daysRemaining > 0;
