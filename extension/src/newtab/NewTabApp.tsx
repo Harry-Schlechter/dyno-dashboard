@@ -98,8 +98,8 @@ export function NewTabApp() {
 
 function HeaderRow() {
   const d = new Date();
-  const dateStr = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  const hour = d.getHours();
+  const dateStr = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(d));
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
 
   return (
