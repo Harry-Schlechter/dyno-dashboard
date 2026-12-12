@@ -35,7 +35,7 @@ interface BenefitUsageRow { card_id: string; benefit_label: string; total_used: 
 
 const RewardsTab: React.FC<Props> = ({ transactions }) => {
   const [benefitUsage, setBenefitUsage] = useState<BenefitUsageRow[]>([]);
-  const thisYear = new Date().getFullYear().toString();
+  const thisYear = etNow().getFullYear().toString();
 
   useEffect(() => {
     supabase
