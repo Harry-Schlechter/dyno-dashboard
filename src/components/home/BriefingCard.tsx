@@ -6,7 +6,7 @@ import { CheckCircleOutline, RemoveCircleOutline, NotificationsActiveOutlined, C
 import { format, parseISO, formatDistanceToNow } from 'date-fns';
 import { useBriefings, Briefing, BriefingSection, BriefingAsk } from '../../hooks/useBriefings';
 
-import { etNow } from '../../lib/et';
+import { etNow, wallET } from '../../lib/et';
 const kindIcon = (kind: string): React.ReactNode => {
   switch (kind) {
     case 'morning': return <WbSunny sx={{ fontSize: 18, color: '#FFB74D' }} />;
@@ -192,7 +192,7 @@ const BriefingCard: React.FC<{ compact?: boolean }> = ({ compact }) => {
               <Typography variant="h6" sx={{ mt: -0.25, lineHeight: 1.25 }}>
                 {active.headline}
               </Typography>
-              <Tooltip title={format(parseISO(active.generated_at), 'PPpp')}>
+              <Tooltip title={format(wallET(parseISO(active.generated_at)), 'PPpp')}>
                 <Typography variant="caption" color="text.secondary">
                   {formatDistanceToNow(parseISO(active.generated_at), { addSuffix: true })}
                 </Typography>

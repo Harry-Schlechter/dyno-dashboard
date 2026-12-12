@@ -5,14 +5,14 @@ import NetWorthWidget from '../components/home/NetWorthWidget';
 import YesterdayAndAveragesWidget from '../components/home/YesterdayAndAveragesWidget';
 import StreakBadges from '../components/home/StreakBadges';
 import AddTaskWidget from '../components/home/AddTaskWidget';
-import { etNow, etToday } from '../lib/et';
+import { etToday, wallET } from '../lib/et';
 import { supabase } from '../lib/supabase';
 import { LiveTickContext } from '../lib/liveTick';
 import { C } from './ui';
 
 // liveMs: when set (morning flow), widgets silently re-read their live tables on that interval and on realtime changes.
 const TvDashboard: React.FC<{ userId: string; liveMs?: number }> = ({ userId, liveMs }) => {
-  const [now, setNow] = useState(etNow());
+  const [now, setNow] = useState(new Date());
   const [refreshKey, setRefreshKey] = useState(0);
   const [tick, setTick] = useState(0);
   const lastBriefingRef = useRef<string | null>(null);
@@ -28,7 +28,7 @@ const TvDashboard: React.FC<{ userId: string; liveMs?: number }> = ({ userId, li
   }, [liveMs, userId]);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(etNow()), 60_000);
+    const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
 
@@ -52,7 +52,7 @@ const TvDashboard: React.FC<{ userId: string; liveMs?: number }> = ({ userId, li
     return () => clearInterval(t);
   }, []);
 
-  const hour = now.getHours();
+  const hour = wallET(now).getHours();
   const greeting =
     hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const time = now.toLocaleTimeString('en-US', {
