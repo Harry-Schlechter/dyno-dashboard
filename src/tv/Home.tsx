@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { C } from './ui';
+import { etNow, ymd } from '../lib/et';
 
 interface Props { userId: string }
 
@@ -23,16 +24,14 @@ function fmtMoney(n: number) {
 }
 
 function yesterday() {
-  const d = new Date();
+  const d = etNow();
   d.setDate(d.getDate() - 1);
-  return d.toISOString().slice(0, 10);
+  return ymd(d);
 }
 
 function lastMonthStart() {
-  const d = new Date();
-  d.setDate(1);
-  d.setMonth(d.getMonth() - 1);
-  return d.toISOString().slice(0, 10);
+  const d = etNow();
+  return ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1));
 }
 
 const Clock: React.FC = () => {
