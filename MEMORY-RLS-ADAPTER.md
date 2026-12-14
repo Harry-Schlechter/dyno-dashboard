@@ -6,7 +6,11 @@ key is accepted as apikey. JWT payload is checked for subject, expiry and
 authenticated role, but signature trust comes from the configured token
 provider/session; never accept arbitrary caller-supplied JWTs. RLS on
 memory_claims and memory_sources remains authoritative. Do not use this from a
-browser-facing route or provision service-role access to OpenClaw.
+browser-facing route or provision service-role access to OpenClaw. The adapter
+only sends credentials to HTTPS `*.supabase.co` project hosts (or HTTP loopback
+for local development), rejects URL credentials/path/query/fragment, and
+rejects apparent service-role keys. These local checks are defense in depth,
+not proof of JWT authenticity; the Supabase server validates the signature.
 
 ## Deployment / credential steps (not performed)
 
