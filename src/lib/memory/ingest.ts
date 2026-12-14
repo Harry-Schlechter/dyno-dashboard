@@ -24,8 +24,8 @@ export async function ingestMemory(db: any, data: MemoryImport): Promise<{ sourc
   const { data: source, error: sourceError } = await db.from('memory_sources').upsert({
     user_id: userId, source_type: data.source_type, source_key: data.source_key.trim(), title: data.title.trim(),
     excerpt: data.excerpt || null, source_uri: data.source_uri || null, occurred_at: data.occurred_at || null,
-    idempotency_key: data.source_key.trim(),
-  }, { onConflict: 'user_id,source_type,source_key', ignoreDuplicates: false }).select('id').single();
+    idempotency_key: data.source_type + ':' + data.source_key.trim(),
+  }, { onConflict: 'user_id,idempotency_key', ignoreDuplicates: false }).select('id').single();
   if (sourceError || !source?.id) throw new Error(sourceError?.message || 'Could not save source provenance.');
   let inserted = 0;
   for (let i = 0; i < data.claims.length; i++) {
