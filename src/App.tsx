@@ -18,6 +18,7 @@ import JournalPage from './pages/JournalPage';
 import SettingsPage from './pages/SettingsPage';
 import PatternsPage from './pages/PatternsPage';
 import SpacesPage from './pages/SpacesPage';
+import MemoryPage from './pages/MemoryPage';
 import LoginPage from './pages/LoginPage';
 import TvPage from './tv/TvPage';
 import DemoLandingPage from './pages/DemoLandingPage';
@@ -89,6 +90,7 @@ const DashboardRoutes: React.FC = () => {
       <Route path="/tasks"          element={<Navigate to="/" replace />} />
       <Route path="/calendar"       element={ownerOnly(<CalendarPage />)} />
       <Route path="/journal"        element={ownerOnly(<JournalPage />)} />
+      <Route path="/memory"         element={ownerOnly(<MemoryPage />)} />
       <Route path="/notes"          element={<Navigate to="/" replace />} />
       <Route path="/settings"      element={<SettingsPage />} />
       <Route path="/patterns"      element={ownerOnly(<PatternsPage />)} />

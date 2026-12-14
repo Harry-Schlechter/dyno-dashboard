@@ -27,6 +27,7 @@ import {
   FavoriteBorder,
   Settings as SettingsIcon,
   Menu as MenuIcon,
+  Hub,
 } from '@mui/icons-material';
 import { useAuth, isDemo } from '../../lib/auth';
 import { useChat } from '../chat/ChatContext';
@@ -40,6 +41,7 @@ const ALL_NAV_ITEMS = [
   { label: 'Cut',       path: '/cut',       icon: TrendingDown },
   { label: 'Calendar',  path: '/calendar',  icon: CalendarMonth },
   { label: 'Reflections', path: '/journal', icon: Book },
+  { label: 'Memory',    path: '/memory',   icon: Hub },
   { label: 'Patterns',  path: '/patterns',  icon: Insights },
   { label: 'Spaces',    path: '/spaces',    icon: AutoAwesome },
 ];
