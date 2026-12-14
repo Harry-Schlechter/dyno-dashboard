@@ -19,3 +19,24 @@ test('requires auth and writes stable idempotency keys', async () => {
  expect(calls.find(c => c.table === 'memory_claims').row.idempotency_key).toBe('synthetic:1:0');
  await expect(ingestMemory({ auth: { getUser: async () => ({ data: {}, error: null }) } }, parseMemoryImport(fixture))).rejects.toThrow('Sign in');
 });
+test('same source key accepts identical retries and rejects changed payloads', async () => {
+ let saved: any = null;
+ const db: any = { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) }, from: (name: string) => {
+   if (name === 'memory_sources') return {
+     upsert: (row: any, options: any) => {
+       expect(options.ignoreDuplicates).toBe(true);
+       const chain: any = { select: () => chain, single: async () => {
+         if (saved) return { data: null, error: { message: 'no rows' } };
+         saved = { id: 'stable-source', payload_fingerprint: row.payload_fingerprint };
+         return { data: saved, error: null };
+       } }; return chain;
+     },
+     select: () => { const query: any = { eq: () => query, single: async () => ({ data: saved, error: null }) }; return query; },
+   };
+   return { upsert: () => ({ select: async () => ({ data: [], error: null }) }) };
+ } };
+ const original = parseMemoryImport(JSON.stringify({ ...JSON.parse(fixture), claims: [{ claim: 'Synthetic claim' }] }));
+ expect(await ingestMemory(db, original)).toEqual({ sourceId: 'stable-source', inserted: 0 });
+ expect(await ingestMemory(db, original)).toEqual({ sourceId: 'stable-source', inserted: 0 });
+ await expect(ingestMemory(db, { ...original, title: 'Changed provenance' })).rejects.toThrow('different payload');
+});
