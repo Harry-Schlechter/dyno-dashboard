@@ -12,4 +12,39 @@ These scripts do not connect to Supabase and do not import memory.
 
 The SQL schema has `memory_claims.confidence real` (nullable, 0–1), but the current `MemoryImport`/`ingestMemory` adapter and `memory_write` RPC do not accept or write confidence; there is no textual uncertainty field. Do not adapt or send this preview to those writers by dropping review fields. A future approved writer needs an explicit policy for numeric confidence and retained uncertainty/evidence notes.
 
-The archive inventory is partial (20 Markdown exports; a separate legacy import archive contains 31 JSONL and 16 JSON files). Counts/hashes do not prove coverage, semantic duplication, or eligibility. No bulk transcript copying, semantic extraction, database write, or schema change is included here.
+## Coverage reconciliation (2026-12-15)
+
+The legacy archive currently located at `domains/maintenance/archive/legacy-main-agent/old-sessions` contains 115 regular files: 107 JSONL, 2 JSON, 3 `.395z`, 1 `.852z`, and 2 `.tmp`. Its sibling `old-agent-config` directory has 2 JSON files. These are a filesystem census, not proof that all conversations are represented or readable. The previously noted counts (20 Markdown exports and a separate archive of 31 JSONL + 16 JSON) describe other/partial inputs and do not match this legacy directory; keep these sources separate during reconciliation. The inventory script walks regular files irrespective of extension, so compressed/temp artifacts are fingerprinted as opaque bytes, not parsed.
+
+A bounded initial sample of user-role records in the legacy session archive surfaced cron/reminder prompts, not a clear human direct-chat exchange. Therefore this archive is not yet a suitable source for the requested grounded direct-chat extraction sample. Locate and identify the intended direct-chat export before selecting a candidate; do not broaden into transcript bulk import. The present work remains preview-only: no claims extracted, database writes, or schema changes.
+
+## OpenClaw direct-chat history source
+
+The live OpenClaw session index/history APIs are a separate source from the legacy maintenance archive. `sessions_search` located the owner’s direct iMessage session (`agent:general:imessage:direct:+15168169670`); `sessions_history` returned 224 messages for that session and exposed stable message IDs, channel transport IDs, timestamps, sender ownership, and transcript positions. Search reports one archived chat excluded from its results. A directory census of the general agent's `sessions` folder found 154 regular files, including 130 deleted/compressed transcript artifacts and one reset JSONL; this folder count is not equivalent to searchable-history coverage.
+
+`preview_history_message` now previews exactly one message returned by session history and preserves the session key/ID, message and transport IDs, timestamp, channel, transcript source/position, and excerpt hash. It requires a user role and positive `senderIsOwner: true` attribution, caps the evidence at 4,000 characters, and always returns `import_eligible: false` with no write payload. Tests cover provenance, owner-attribution rejection, approval binding, and dedup review. A reviewed private sample was an owner-authored iMessage turn on 2026-12-10 UTC; adjacent user text conflicted on the cancellation date, so the candidate keeps that discrepancy and missing year/time-zone explicit. It is only a dry-run candidate, not an imported memory.
+
+
+Three genuine direct-chat records were manually reviewed (two interface/notification preferences and one booking update). Candidate claims were limited to the owner-authored requests/reports; assistant statements were not treated as user evidence. The booking sample stays unapproved because adjacent user turns conflict on the cancellation cutoff. These reviews were ephemeral, not transcript exports or persisted candidates.
+
+### Explicit review to writer-payload flow
+
+1. Use OpenClaw history to retrieve exactly one user message; save that one message JSON privately. Do not export a full session.
+2. Create a preview (private output, exclusive create, mode 0600):
+
+   ```sh
+   python3 scripts/memory-import-history-preview.py one-message.json \
+     --session-key 'agent:general:imessage:direct:…' --session-id SESSION_ID \
+     --claim 'Human-authored candidate wording' --uncertainty 'Known limits' \
+     --label 'SAMPLE ONLY' --output /private/path/preview.json
+   ```
+
+3. A reviewer prepares approval JSON containing exactly `decision: "approve"`, that preview's `source.source_key`, `source.excerpt_sha256`, and the unchanged `candidate.claim` as `approved_claim`. Any edit requires a fresh review. Do not approve if uncertainty cannot be expressed safely in the claim: the current writer has no uncertainty/confidence columns.
+4. Build the writer-compatible payload without contacting Supabase:
+
+   ```sh
+   python3 scripts/memory-import-review.py /private/path/preview.json \
+     --approval /private/path/approval.json --output /private/path/memory-write.json
+   ```
+
+The output matches the existing `memory_write` payload contract (source type `import`, stable source key, verbatim excerpt, occurred_at when available, one claim). Output is private, mode 0600, and cannot overwrite an existing file. Exact source-key and excerpt-hash duplicates are flagged for review only; no semantic deduplication or automatic merge/drop occurs. This is payload preparation only: no database connection, RPC invocation, transaction, or rollback is implemented or exercised. Applying a payload still requires a separately authorized ingestion step.
