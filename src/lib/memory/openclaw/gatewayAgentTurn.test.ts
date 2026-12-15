@@ -1,0 +1,76 @@
+// @ts-nocheck CRA supplies Jest globals at test runtime; the app tsconfig does not.
+import { bindMemoryRpcWriter, bindOpenClawAgentTurn, createFileCheckpointStore, prepareGatewayHistoryPage, runGatewayAgentTurn } from './gatewayAgentTurn';
+import { mkdtemp, readFile, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+const history = { sessionKey: 'synthetic:owner:dm', sessionId: 'transcript-1', hasMore: true, olderCursor: 'older-2', messages: [
+  { id: 'u1', role: 'user', content: 'I prefer a quiet table.', metadata: { id: 'u1', senderIsOwner: true } },
+  { id: 'a1', role: 'assistant', content: 'Understood.', metadata: { id: 'a1', senderIsOwner: false } },
+] };
+const extractions = [{ supporting_messages: [{ message_id: 'u1', evidence_excerpt: 'I prefer a quiet table.' }], claims: [{ claim: 'The user prefers a quiet table.', evidence_message_ids: ['u1'] }] }];
+
+describe('Gateway agent-turn history adapter', () => {
+  test('uses native ports and saves a scoped checkpoint after acknowledged synthetic writes', async () => {
+    const historyCalls: any[] = []; const modelCalls: any[] = []; const saves: any[] = [];
+    const ports = bindOpenClawAgentTurn({
+      sessionsHistory: async (request) => { historyCalls.push(request); return history; },
+      runtimeLlm: { complete: async (request) => { modelCalls.push(request); return { text: JSON.stringify(extractions), stopReason: 'stop' }; } },
+      preparePage: (page, output, checkpoint, mode) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: async (batch) => batch.writes.map((write) => write.source_key),
+      loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (key, mode, checkpoint) => { saves.push({ key, mode, checkpoint }); },
+    });
+    const result = await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports, limit: 2 });
+    expect(result).toMatchObject({ messages: 2, writes: 1, checkpoint_saved: true, has_more: true, next_request: { cursor: 'older-2' } });
+    expect(historyCalls[0]).toMatchObject({ sessionKey: history.sessionKey, limit: 2, conversationOnly: true });
+    expect(modelCalls[0].purpose).toBe('dyno.memory.history-extraction');
+    expect(saves).toHaveLength(1);
+    expect(saves[0].checkpoint.completed_message_ids).toEqual(['u1']);
+    expect(JSON.stringify(saves[0])).not.toContain('I prefer a quiet table.');
+  });
+
+  test('rejects assistant evidence and does not persist checkpoint', async () => {
+    const bad = [{ ...extractions[0], supporting_messages: [{ message_id: 'a1', evidence_excerpt: 'Understood.' }] }];
+    const saves: any[] = [];
+    const ports = {
+      readHistory: async () => history, complete: async () => JSON.stringify(bad),
+      preparePage: (page: any, output: any, checkpoint: any, mode: string) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: async () => [], loadCheckpoint: async () => undefined, saveCheckpoint: async (...args: any[]) => { saves.push(args); },
+    };
+    await expect(runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports })).rejects.toThrow('unverified owner evidence');
+    expect(saves).toHaveLength(0);
+  });
+
+  test('withholds checkpoint on missing write acknowledgement', async () => {
+    const saves: any[] = [];
+    const ports = { readHistory: async () => history, complete: async () => JSON.stringify(extractions),
+      preparePage: (page: any, output: any, checkpoint: any, mode: string) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: async () => [], loadCheckpoint: async () => undefined, saveCheckpoint: async (...args: any[]) => { saves.push(args); } };
+    await expect(runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports })).rejects.toThrow('checkpoint withheld');
+    expect(saves).toHaveLength(0);
+  });
+
+  test('file store persists private checkpoint without transcript text and fences scope', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gateway-checkpoint-'));
+    try {
+      const store = createFileCheckpointStore(root);
+      const checkpoint = { session_key: 'synthetic:owner:dm', mode: 'historical-backfill', completed_message_ids: ['u1'], older_cursor: 'older-2' };
+      await store.save(checkpoint.session_key, checkpoint.mode, checkpoint);
+      expect(await store.load(checkpoint.session_key, checkpoint.mode)).toEqual(checkpoint);
+      await expect(store.save('other-session', checkpoint.mode, checkpoint as any)).rejects.toThrow('scope mismatch');
+      const files = await import('fs/promises').then((fs) => fs.readdir(root));
+      expect(files).toHaveLength(1);
+      expect(await readFile(join(root, files[0]), 'utf8')).not.toContain('transcript text');
+      expect(await readFile(join(root, files[0]), 'utf8')).not.toContain('I prefer a quiet table.');
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
+  test('preflights graph RPC before claim writes', async () => {
+    const events: string[] = [];
+    const writer: any = { preflightRelationships: async () => { events.push('preflight'); throw new Error('PGRST202'); }, write: async () => { events.push('claim'); }, writeRelationships: async () => { events.push('edge'); } };
+    const batch: any = { writes: [{ source_type: 'import', source_key: 'k', claims: [{ claim: 'synthetic' }], relationships: [{ from_entity_name: 'A', to_entity_name: 'B', relation: 'knows' }] }] };
+    await expect(bindMemoryRpcWriter(writer)(batch)).rejects.toThrow('PGRST202');
+    expect(events).toEqual(['preflight']);
+  });
+});
