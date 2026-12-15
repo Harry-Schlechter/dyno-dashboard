@@ -183,4 +183,54 @@ describe('Gateway agent-turn history adapter', () => {
     await expect(bindMemoryRpcWriter(writer)(batch)).rejects.toThrow('PGRST202');
     expect(events).toEqual(['preflight']);
   });
+
+  test('mock model extraction flows through acknowledged RPC batch writer before checkpoint', async () => {
+    const events: string[] = []; const saves: any[] = [];
+    const writer: any = {
+      preflightRelationships: async () => { events.push('preflight'); },
+      write: async (payload: any) => { events.push(`claim:${payload.source_key}`); return { ok: true }; },
+      writeRelationships: async (_type: string, key: string) => { events.push(`edges:${key}`); return { ok: true }; },
+    };
+    const modelOutput = [{
+      supporting_messages: [{ message_id: 'u1', evidence_excerpt: 'I prefer a quiet table.' }],
+      claims: [{ claim: 'The user prefers a quiet table.' }],
+      relationships: [{ from_entity_name: 'Harry', to_entity_name: 'quiet table', relation: 'prefers' }],
+    }];
+    const ports = bindOpenClawAgentTurn({
+      sessionsHistory: async () => history,
+      runtimeLlm: { complete: async () => { events.push('model'); return { text: JSON.stringify(modelOutput), stopReason: 'stop' }; } },
+      preparePage: (page, output, checkpoint, mode) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: bindMemoryRpcWriter(writer, () => events.push('guard')),
+      loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (_key, _mode, checkpoint) => { events.push('checkpoint'); saves.push(checkpoint); },
+    });
+    const result = await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports, limit: 2 });
+    expect(result).toMatchObject({ writes: 1, checkpoint_saved: true });
+    expect(events.indexOf('model')).toBeLessThan(events.indexOf('preflight'));
+    expect(events.indexOf('preflight')).toBeLessThan(events.findIndex((event) => event.startsWith('claim:')));
+    expect(events.some((event) => event.startsWith('edges:'))).toBe(true);
+    expect(events.at(-1)).toBe('checkpoint');
+    expect(saves).toHaveLength(1);
+  });
+
+  test('failed relationship RPC rejects batch and withholds checkpoint acknowledgement', async () => {
+    const events: string[] = []; const saves: any[] = [];
+    const writer: any = {
+      preflightRelationships: async () => { events.push('preflight'); },
+      write: async () => { events.push('claim'); return { ok: true }; },
+      writeRelationships: async () => { events.push('edges'); throw new Error('RPC denied'); },
+    };
+    const ports = {
+      readHistory: async () => history, complete: async () => JSON.stringify([{
+        supporting_messages: [{ message_id: 'u1', evidence_excerpt: 'I prefer a quiet table.' }],
+        claims: [{ claim: 'The user prefers a quiet table.' }],
+        relationships: [{ from_entity_name: 'Harry', to_entity_name: 'quiet table', relation: 'prefers' }],
+      }]),
+      preparePage: (page: any, output: any, checkpoint: any, mode: string) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: bindMemoryRpcWriter(writer, () => events.push('guard')), loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (...args: any[]) => { saves.push(args); },
+    };
+    await expect(runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports })).rejects.toThrow('RPC denied');
+    expect(events).toContain('claim'); expect(events).toContain('edges'); expect(saves).toHaveLength(0);
+  });
 });
