@@ -135,7 +135,7 @@ const safeMode = (mode: string) => {
 };
 
 /** One bounded agent-turn page. Checkpoint advances only after all writes ack. */
-export async function runGatewayAgentTurn(input: { sessionKey: string; mode: string; ports: GatewayTurnPorts; limit?: number; transcriptSessionId?: string }) {
+export async function runGatewayAgentTurn(input: { sessionKey: string; mode: string; ports: GatewayTurnPorts; limit?: number; transcriptSessionId?: string; dryRun?: boolean }) {
   const { sessionKey, mode, ports } = input;
   safeMode(mode);
   const limit = input.limit ?? 32;
@@ -162,12 +162,35 @@ export async function runGatewayAgentTurn(input: { sessionKey: string; mode: str
   try { extractions = JSON.parse(generated); } catch { throw new Error('model output was not valid JSON; checkpoint unchanged'); }
   const batch = await ports.preparePage(history, extractions, checkpoint, mode);
   if (batch.checkpoint_proposal.session_key !== sessionKey || batch.checkpoint_proposal.mode !== mode) throw new Error('prepared checkpoint scope mismatch');
+  if (input.dryRun === true) return { session_key: sessionKey, mode, messages: history.messages.length, writes: batch.writes.length, source_keys: batch.writes.map((write) => write.source_key), has_more: Boolean(batch.has_more), checkpoint_saved: false, dry_run: true, next_request: null };
   const acknowledged = await ports.writeBatch(batch);
   const expected = new Set((batch.writes || []).map((write) => write.source_key));
   const ack = new Set(acknowledged);
   if (expected.size !== ack.size || [...expected].some((key) => !ack.has(key))) throw new Error('checkpoint withheld: missing or unexpected write acknowledgements');
   await ports.saveCheckpoint(sessionKey, mode, batch.checkpoint_proposal);
   return { session_key: sessionKey, mode, messages: history.messages.length, writes: expected.size, has_more: Boolean(batch.has_more), checkpoint_saved: true, next_request: batch.has_more ? requestFor(batch.checkpoint_proposal, sessionKey, mode, limit, input.transcriptSessionId) : null };
+}
+
+/**
+ * Bridge an agent-supplied native sessions_history page through host inference.
+ * This is intentionally dry-run-only and has no database/checkpoint adapter.
+ */
+export async function runGatewayHistoryDryRun(input: { historyPage: any; mode: string; runtimeLlm: { complete: (request: any) => Promise<{ text?: string; stopReason?: string }> }; limit?: number }) {
+  const page = input.historyPage;
+  if (!page || typeof page.sessionKey !== 'string' || !page.sessionKey) throw new Error('native sessions_history page required');
+  if (Buffer.byteLength(JSON.stringify(page), 'utf8') > 80 * 1024) throw new Error('native history page exceeds 80 KiB bound');
+  const ports = bindOpenClawAgentTurn({
+    sessionsHistory: async (request) => {
+      if (request.sessionKey !== page.sessionKey) throw new Error('history page session scope mismatch');
+      return page;
+    },
+    runtimeLlm: input.runtimeLlm,
+    preparePage: prepareGatewayHistoryPage,
+    writeBatch: async () => { throw new Error('dry-run must not write to the database'); },
+    loadCheckpoint: async () => undefined,
+    saveCheckpoint: async () => { throw new Error('dry-run must not save a checkpoint'); },
+  });
+  return runGatewayAgentTurn({ sessionKey: page.sessionKey, mode: input.mode, ports, limit: input.limit, dryRun: true });
 }
 
 function requestFor(checkpoint: Checkpoint, sessionKey: string, mode: string, limit: number, transcriptSessionId?: string): HistoryRequest {

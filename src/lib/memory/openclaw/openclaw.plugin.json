@@ -21,7 +21,7 @@
   },
   "version": "0.1.0",
   "contracts": {
-    "tools": ["memory_recent", "memory_search", "memory_write"],
+    "tools": ["memory_recent", "memory_search", "memory_write", "memory_history_dry_run"],
     "conversationAccess": ["read"]
   }
 }

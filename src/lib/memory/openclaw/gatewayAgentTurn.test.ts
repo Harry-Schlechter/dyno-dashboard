@@ -1,5 +1,5 @@
 // @ts-nocheck CRA supplies Jest globals at test runtime; the app tsconfig does not.
-import { bindMemoryRpcWriter, bindOpenClawAgentTurn, createFileCheckpointStore, prepareGatewayHistoryPage, runGatewayAgentTurn } from './gatewayAgentTurn';
+import { bindMemoryRpcWriter, bindOpenClawAgentTurn, createFileCheckpointStore, prepareGatewayHistoryPage, runGatewayAgentTurn, runGatewayHistoryDryRun } from './gatewayAgentTurn';
 import { mkdtemp, readFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -28,6 +28,36 @@ describe('Gateway agent-turn history adapter', () => {
     expect(saves).toHaveLength(1);
     expect(saves[0].checkpoint.completed_message_ids).toEqual(['u1']);
     expect(JSON.stringify(saves[0])).not.toContain('I prefer a quiet table.');
+  });
+
+  test('bounded dry-run uses history and host-model ports but never writes or checkpoints', async () => {
+    const historyCalls: any[] = []; const modelCalls: any[] = []; const writes: any[] = []; const saves: any[] = [];
+    const ports = bindOpenClawAgentTurn({
+      sessionsHistory: async (request) => { historyCalls.push(request); return history; },
+      runtimeLlm: { complete: async (request) => { modelCalls.push(request); return { text: JSON.stringify(extractions), stopReason: 'stop' }; } },
+      preparePage: (page, output, checkpoint, mode) => prepareGatewayHistoryPage(page, output, checkpoint, mode),
+      writeBatch: async (batch) => { writes.push(batch); return batch.writes.map((write) => write.source_key); },
+      loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (...args) => { saves.push(args); },
+    });
+    const result = await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports, limit: 2, dryRun: true });
+    expect(result).toMatchObject({ messages: 2, writes: 1, checkpoint_saved: false, dry_run: true });
+    expect(result.source_keys).toHaveLength(1);
+    expect(historyCalls[0]).toMatchObject({ sessionKey: history.sessionKey, limit: 2, conversationOnly: true });
+    expect(modelCalls[0].purpose).toBe('dyno.memory.history-extraction');
+    expect(writes).toHaveLength(0);
+    expect(saves).toHaveLength(0);
+  });
+
+  test('agent-supplied native history page reaches host completion through fail-closed dry-run bridge', async () => {
+    const calls: any[] = [];
+    const result = await runGatewayHistoryDryRun({
+      historyPage: history, mode: 'historical-backfill', limit: 2,
+      runtimeLlm: { complete: async (request) => { calls.push(request); return { text: JSON.stringify(extractions), stopReason: 'stop' }; } },
+    });
+    expect(result).toMatchObject({ messages: 2, writes: 1, dry_run: true, checkpoint_saved: false });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].purpose).toBe('dyno.memory.history-extraction');
   });
 
   test('rejects assistant evidence and does not persist checkpoint', async () => {
