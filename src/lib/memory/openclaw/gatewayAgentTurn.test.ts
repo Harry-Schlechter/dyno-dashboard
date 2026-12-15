@@ -60,6 +60,34 @@ describe('Gateway agent-turn history adapter', () => {
     expect(calls[0].purpose).toBe('dyno.memory.history-extraction');
   });
 
+  test('daily incremental resumes from newer cursor and returns the next cursor', async () => {
+    const requests: any[] = [];
+    const checkpoint = { session_key: history.sessionKey, mode: 'daily-incremental', newer_cursor: 'newer-1', completed_message_ids: ['u0'] };
+    const dailyPage = { ...history, hasMore: true, newerCursor: 'newer-2' };
+    const ports = {
+      readHistory: async (request: any) => { requests.push(request); return dailyPage; },
+      complete: async () => '[]',
+      preparePage: (page: any, output: any, prior: any, mode: string) => prepareGatewayHistoryPage(page, output, prior, mode),
+      writeBatch: async () => [], loadCheckpoint: async () => checkpoint, saveCheckpoint: async () => {},
+    };
+    const result = await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'daily-incremental', ports });
+    expect(requests[0]).toMatchObject({ cursor: 'newer-1', conversationOnly: true });
+    expect(result).toMatchObject({ checkpoint_saved: true, next_request: { cursor: 'newer-2' } });
+  });
+
+  test('daily incremental uses transcript UUID plus last-owner-message anchor when no cursor exists', async () => {
+    const requests: any[] = [];
+    const checkpoint = { session_key: history.sessionKey, mode: 'daily-incremental', last_owner_message_id: 'u0', transcript_session_id: 'transcript-uuid' };
+    const ports = {
+      readHistory: async (request: any) => { requests.push(request); return { ...history, hasMore: false }; },
+      complete: async () => '[]',
+      preparePage: (page: any, output: any, prior: any, mode: string) => prepareGatewayHistoryPage(page, output, prior, mode),
+      writeBatch: async () => [], loadCheckpoint: async () => checkpoint, saveCheckpoint: async () => {},
+    };
+    await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'daily-incremental', ports });
+    expect(requests[0]).toMatchObject({ sessionId: 'transcript-uuid', messageId: 'u0', conversationOnly: true });
+  });
+
   test('rejects assistant evidence and does not persist checkpoint', async () => {
     const bad = [{ ...extractions[0], supporting_messages: [{ message_id: 'a1', evidence_excerpt: 'Understood.' }] }];
     const saves: any[] = [];
