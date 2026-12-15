@@ -20,3 +20,15 @@ test('tool set exposes read/write/search handlers lazily and fails closed withou
  const closed=createMemoryToolSet(calls); expect(calls).not.toHaveBeenCalled();
  await expect(closed[0].execute({})).rejects.toThrow('no credentials');
 });
+
+test('auto-capture hook is registered only with session allowlist and returns no prompt for other sessions', () => {
+ const on = jest.fn();
+ const db: any = { recent: async()=>[], search: async()=>[], write: async()=>({}) };
+ const writeTool: any = createMemoryToolSet(()=>db,true)[1];
+ const built = writeTool.factory({ api: { on }, config: { autoCaptureSessionKeys: ['agent:general:imessage:direct:owner'] } });
+ expect(on).toHaveBeenCalledTimes(1);
+ const handler = on.mock.calls[0][1];
+ expect(handler({ currentUserMessageId:'m-1' }, { sessionKey:'agent:general:imessage:direct:owner' }).appendSystemContext).toContain('memory_write');
+ expect(handler({ currentUserMessageId:'m-2' }, { sessionKey:'agent:general:imessage:group:x' })).toBeUndefined();
+ expect(built.name).toBe('memory_write');
+});

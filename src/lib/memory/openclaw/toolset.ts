@@ -1,17 +1,18 @@
 import { Type } from '@sinclair/typebox';
 import { createMemoryTools, createMemoryWriteTool, MemoryReader, MemoryWriter } from './tools';
+import { buildAutoCaptureContext } from './autoCapture';
 
 type Database = MemoryReader & MemoryWriter;
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
 const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 50 }));
 
 /** SDK-independent tool definitions. DB construction is lazy: nothing happens until a tool executes. */
-export function createMemoryToolSet(getDatabase: () => Database) {
+export function createMemoryToolSet(getDatabase: () => Database, enableAutoCapture = false) {
   let reader: ReturnType<typeof createMemoryTools> | undefined;
   let writer: ReturnType<typeof createMemoryWriteTool> | undefined;
   const read = () => (reader ??= createMemoryTools(getDatabase()));
   const write = () => (writer ??= createMemoryWriteTool(getDatabase()));
-  return [
+  const definitions: any[] = [
     { name: 'memory_recent', description: 'Read recent active memory claims.',
       parameters: Type.Object({ limit }, { additionalProperties: false }),
       execute: async (input: any) => text(await read().memory_recent(input)) },
@@ -27,4 +28,22 @@ export function createMemoryToolSet(getDatabase: () => Database) {
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 500 }), limit }, { additionalProperties: false }),
       execute: async (input: any) => text(await read().memory_search(input)) },
   ];
+  if (enableAutoCapture) {
+    let hookRegistered = false;
+    const writeDefinition = definitions.find((definition) => definition.name === 'memory_write');
+    const { execute, ...metadata } = writeDefinition;
+    writeDefinition.execute = undefined;
+    writeDefinition.factory = ({ api, config }: any) => {
+      if (!hookRegistered) {
+        hookRegistered = true;
+        const allowedSessionKeys = config?.autoCaptureSessionKeys ?? [];
+        if (allowedSessionKeys.length) api.on('before_prompt_build', (event: any, context: any) => {
+          const prompt = buildAutoCaptureContext(context?.sessionKey, event?.currentUserMessageId, allowedSessionKeys);
+          return prompt ? { appendSystemContext: prompt } : undefined;
+        }, { eligibleTriggers: ['user'] });
+      }
+      return { ...metadata, execute };
+    };
+  }
+  return definitions;
 }

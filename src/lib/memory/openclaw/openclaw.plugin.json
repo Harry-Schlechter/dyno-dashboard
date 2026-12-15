@@ -10,15 +10,18 @@
   },
   "configSchema": {
     "type": "object",
-    "properties": {},
+    "properties": {
+      "autoCaptureSessionKeys": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "maxItems": 50
+      }
+    },
     "additionalProperties": false
   },
   "version": "0.1.0",
   "contracts": {
-    "tools": [
-      "memory_recent",
-      "memory_search",
-      "memory_write"
-    ]
+    "tools": ["memory_recent", "memory_search", "memory_write"],
+    "conversationAccess": ["read"]
   }
 }

@@ -40,6 +40,15 @@ individual events or facts.
 Synthetic tests: `CI=true npm test -- --watchAll=false --runInBand src/lib/memory`.
 
 
+
+## Automatic conversation capture (opt-in, current-turn)
+
+The native plugin can now register a `before_prompt_build` hook while constructing `memory_write`. On user-triggered turns, it injects short selection rules directly into the same active conversation; Dyno silently writes only durable, source-backed owner claims before replying. It does not export a transcript or require approval for every message. Claims attach to existing graph entities through `entity_name`; the current writer does not create typed relationship edges.
+
+Capture is off unless `autoCaptureSessionKeys` contains exact private direct-session keys. This avoids recording group/other-user conversations by accident. Configure the allowlist for the intended owner-only sessions after plugin install approval; the manifest requests read-only conversation access. The source key combines session and native current-message ID, so retrying one admitted turn is idempotent. The hook skips turns without a stable ID or an allowlisted session. It is model-guided selection, not a deterministic classifier; verify its runtime behavior and tool policy before enabling.
+
+Historical migration is separate and remains unimplemented as an automated backfill. Existing one-message preview/review tools remain safe and narrow, but the target architecture is a one-time bounded migration of selected historical user-authored messages, followed by this direct in-turn capture for new conversations—not an ongoing after-the-fact transcript pipeline. Backfill still needs a session-history reader, bounded extraction/batching, source-linked entity reconciliation, and resumable reporting; no historical claims were imported by this change.
+
 ## Native plugin and session-provider progress
 
 The repository includes an OpenClaw native plugin entry at `src/lib/memory/openclaw/plugin.ts` using the host `defineToolPlugin` API, TypeBox schemas, and a source entry declared in the package metadata. It registers `memory_recent`, `memory_search`, and `memory_write`. This plugin currently uses the existing Supabase service-role credential and hard-codes the single owner; reads and writes do not accept an owner argument. Migration `037_memory_owner_read_rpc.sql` moves reads to fixed-owner database functions. Read-only inspection of the connected Supabase migration ledger on 2026-12-15 confirmed versions `0036 second_brain_write_rpc` and `0037 memory_owner_read_rpc` are applied.
