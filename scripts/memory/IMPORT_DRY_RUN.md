@@ -1,6 +1,6 @@
 # Memory import dry-run groundwork
 
-These scripts do not connect to Supabase and do not import memory.
+The inventory and preview scripts are offline. The bounded history batch runner below can prepare a page offline or execute approved-by-owner backfill writes when explicitly invoked with `--write`; no scheduled job is part of this workflow.
 
 ## Inventory
 
@@ -48,3 +48,11 @@ Three genuine direct-chat records were manually reviewed (two interface/notifica
    ```
 
 The output matches the existing `memory_write` payload contract (source type `import`, stable source key, verbatim excerpt, occurred_at when available, one claim). Output is private, mode 0600, and cannot overwrite an existing file. Exact source-key and excerpt-hash duplicates are flagged for review only; no semantic deduplication or automatic merge/drop occurs. This is payload preparation only: no database connection, RPC invocation, transaction, or rollback is implemented or exercised. Applying a payload still requires a separately authorized ingestion step.
+
+### Bounded paginated history backfill
+
+`scripts/memory-import-history-batch.py` processes one complete OpenClaw `sessions_history` response at a time (maximum 64 messages / 64 KiB) plus a separate JSON extraction array. The extraction array has one item per message ID and one or more candidate claims, each carrying a verbatim `evidence_excerpt`; unverified owners, non-user turns, absent message IDs, evidence not present in the exact source turn, and incomplete/truncated pages are rejected. This verifies provenance and exact quotation, not the semantic truth of a model-generated claim; extraction must stay conservative and preserve uncertainty in claim wording because the memory schema has no uncertainty field.
+
+Use stable message IDs and the returned `checkpoint_proposal`/`olderCursor` to continue page by page. A checkpoint is committed only after every source’s claim RPC and any relationship RPC return successfully. The write path is opt-in (`--write`) and requires `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`; otherwise output is dry-run only. The source key is deterministic per session/message, so replaying an uncheckpointed page after a partial failure relies on `memory_write` strict source-payload idempotency and the relationship writer’s unique source-edge index. Claims and relationships are separate RPC transactions: an edge failure can leave its source/claims committed, but the checkpoint remains withheld and retry is safe only with the exact same claim payload. A changed payload for the same source key is rejected by the strict fingerprint.
+
+Synthetic tests cover multi-message pages, overlapping/replayed messages, strict quote/owner checks, and claim-success/edge-failure retry with checkpoint withholding. They exercise runner behavior using a fake RPC, not a live Postgres transaction or database rollback. A live rollback test requires a reachable isolated Supabase/Postgres test database and the migrations applied; none is performed by the default test suite. The runner processes supplied history pages and extractions; it does not call `sessions_history`, run an LLM, or schedule a daily job.

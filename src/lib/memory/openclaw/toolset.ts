@@ -22,6 +22,7 @@ export function createMemoryToolSet(getDatabase: () => Database, enableAutoCaptu
         source_key: Type.String({ minLength: 1, maxLength: 300 }), title: Type.String({ minLength: 1, maxLength: 300 }),
         excerpt: Type.Optional(Type.String({ maxLength: 10000 })), occurred_at: Type.Optional(Type.String({ maxLength: 40 })),
         claims: Type.Array(Type.Object({ claim: Type.String({ minLength: 1, maxLength: 2000 }), entity_name: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })), entity_type: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })), occurred_at: Type.Optional(Type.String({ maxLength: 40 })) }, { additionalProperties: false }), { minItems: 1, maxItems: 20 }),
+        relationships: Type.Optional(Type.Array(Type.Object({ from_entity_name: Type.String({ minLength: 1, maxLength: 200 }), from_entity_type: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })), to_entity_name: Type.String({ minLength: 1, maxLength: 200 }), to_entity_type: Type.Optional(Type.String({ minLength: 1, maxLength: 50 })), relation: Type.String({ minLength: 1, maxLength: 100 }) }, { additionalProperties: false }), { maxItems: 50 })),
       }, { additionalProperties: false }),
       execute: async (input: any) => text(await write().memory_write(input)) },
     { name: 'memory_search', description: 'Search active memory claims.',

@@ -28,6 +28,11 @@ export function createMemoryDatabaseFromClient(client: SupabaseClient, owner: st
       if (error) throw new Error('Memory write failed: ' + error.message);
       return data;
     },
+    async writeRelationships(sourceType: string, sourceKey: string, edges: Array<Record<string, string>>) {
+      const { data, error } = await client.rpc('memory_write_relationships', { p_source_type: sourceType, p_source_key: sourceKey, p_relationships: edges });
+      if (error) throw new Error('Memory relationship write failed: ' + error.message);
+      return data;
+    },
   };
 }
 

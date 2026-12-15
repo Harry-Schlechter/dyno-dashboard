@@ -5,6 +5,7 @@ export interface MemoryReader {
 
 export interface MemoryWriter {
   write(input: unknown): Promise<unknown>;
+  writeRelationships?(sourceType: string, sourceKey: string, edges: Array<Record<string, string>>): Promise<unknown>;
 }
 
 function boundedLimit(value: unknown): number {
@@ -29,7 +30,7 @@ export function createMemoryTools(reader: MemoryReader) {
 /** Validated write tool; authorization and user scoping remain the writer's job. */
 export function createMemoryWriteTool(writer: MemoryWriter) {
   return {
-    memory_write: async (input: { source_type?: unknown; source_key?: unknown; title?: unknown; excerpt?: unknown; occurred_at?: unknown; claims?: unknown } = {}) => {
+    memory_write: async (input: { source_type?: unknown; source_key?: unknown; title?: unknown; excerpt?: unknown; occurred_at?: unknown; claims?: unknown; relationships?: unknown } = {}) => {
       const text = (value: unknown, field: string, max: number, optional = false): string | undefined => {
         if (value === undefined && optional) return undefined;
         if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Error(`${field} must be a non-empty string of at most ${max} characters.`);
@@ -56,7 +57,18 @@ export function createMemoryWriteTool(writer: MemoryWriter) {
         if (claim_date && (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(claim_date) || Number.isNaN(Date.parse(claim_date)))) throw new Error(`claims[${index}].occurred_at must be an ISO date or timestamp with timezone.`);
         return { claim, ...(entity_name ? { entity_name } : {}), ...(entity_type ? { entity_type } : {}), ...(claim_date ? { occurred_at: claim_date } : {}) };
       });
-      return writer.write({ source_type, source_key, title, ...(excerpt ? { excerpt } : {}), ...(occurred_at ? { occurred_at } : {}), claims });
+      if (input.relationships !== undefined && (!Array.isArray(input.relationships) || input.relationships.length > 50)) throw new Error('relationships must contain at most 50 items.');
+      const edges = ((input.relationships ?? []) as unknown[]).map((raw, index) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`Relationship ${index + 1} must be an object.`);
+        const edge = raw as Record<string, unknown>;
+        return { from_entity_name: text(edge.from_entity_name, `relationships[${index}].from_entity_name`, 200)!, from_entity_type: edge.from_entity_type === undefined ? 'topic' : text(edge.from_entity_type, `relationships[${index}].from_entity_type`, 50)!, to_entity_name: text(edge.to_entity_name, `relationships[${index}].to_entity_name`, 200)!, to_entity_type: edge.to_entity_type === undefined ? 'topic' : text(edge.to_entity_type, `relationships[${index}].to_entity_type`, 50)!, relation: text(edge.relation, `relationships[${index}].relation`, 100)! };
+      });
+      const result = await writer.write({ source_type, source_key, title, ...(excerpt ? { excerpt } : {}), ...(occurred_at ? { occurred_at } : {}), claims });
+      if (edges.length) {
+        if (!writer.writeRelationships) throw new Error('Relationship writer unavailable. Claims saved; graph edges were not written.');
+        await writer.writeRelationships(source_type as string, source_key, edges);
+      }
+      return result;
     },
   };
 }

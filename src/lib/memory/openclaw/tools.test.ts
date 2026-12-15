@@ -34,4 +34,16 @@ describe('OpenClaw memory tool facade', () => {
     await expect(tool.memory_write({ source_type: 'manual', source_key: 'x', title: 'x', claims: Array.from({ length: 21 }, () => ({ claim: 'x' })) })).rejects.toThrow(/20/);
     expect(write).not.toHaveBeenCalled();
   });
+  test('writes source-linked graph edges only after the claim source is saved', async () => {
+    const calls: string[] = [];
+    const tool = createMemoryWriteTool({ write: async () => { calls.push('claims'); return { ok: true }; }, writeRelationships: async (type, key, edges) => { calls.push('edges'); expect([type, key, edges]).toEqual(['import', 'history:msg-1', [{ from_entity_name: 'Harry', from_entity_type: 'person', to_entity_name: 'Second brain', to_entity_type: 'project', relation: 'owns' }]]); return {}; } });
+    await expect(tool.memory_write({ source_type: 'import', source_key: 'history:msg-1', title: 'Message', claims: [{ claim: 'Harry is building a second brain.' }], relationships: [{ from_entity_name: 'Harry', from_entity_type: 'person', to_entity_name: 'Second brain', to_entity_type: 'project', relation: 'owns' }] })).resolves.toEqual({ ok: true });
+    expect(calls).toEqual(['claims', 'edges']);
+  });
+  test('rejects malformed edges before any write', async () => {
+    const write = jest.fn(async () => ({}));
+    const tool = createMemoryWriteTool({ write, writeRelationships: async () => ({}) });
+    await expect(tool.memory_write({ source_type: 'import', source_key: 'x', title: 'x', claims: [{ claim: 'x' }], relationships: [{ from_entity_name: ' ', to_entity_name: 'y', relation: 'owns' }] })).rejects.toThrow(/from_entity_name/);
+    expect(write).not.toHaveBeenCalled();
+  });
 });
