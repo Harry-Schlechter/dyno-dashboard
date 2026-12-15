@@ -36,14 +36,22 @@ describe('OpenClaw memory tool facade', () => {
   });
   test('writes source-linked graph edges only after the claim source is saved', async () => {
     const calls: string[] = [];
-    const tool = createMemoryWriteTool({ write: async () => { calls.push('claims'); return { ok: true }; }, writeRelationships: async (type, key, edges) => { calls.push('edges'); expect([type, key, edges]).toEqual(['import', 'history:msg-1', [{ from_entity_name: 'Harry', from_entity_type: 'person', to_entity_name: 'Second brain', to_entity_type: 'project', relation: 'owns' }]]); return {}; } });
+    const tool = createMemoryWriteTool({ preflightRelationships: async () => { calls.push('preflight'); }, write: async () => { calls.push('claims'); return { ok: true }; }, writeRelationships: async (type, key, edges) => { calls.push('edges'); expect([type, key, edges]).toEqual(['import', 'history:msg-1', [{ from_entity_name: 'Harry', from_entity_type: 'person', to_entity_name: 'Second brain', to_entity_type: 'project', relation: 'owns' }]]); return {}; } });
     await expect(tool.memory_write({ source_type: 'import', source_key: 'history:msg-1', title: 'Message', claims: [{ claim: 'Harry is building a second brain.' }], relationships: [{ from_entity_name: 'Harry', from_entity_type: 'person', to_entity_name: 'Second brain', to_entity_type: 'project', relation: 'owns' }] })).resolves.toEqual({ ok: true });
-    expect(calls).toEqual(['claims', 'edges']);
+    expect(calls).toEqual(['preflight', 'claims', 'edges']);
   });
   test('rejects malformed edges before any write', async () => {
     const write = jest.fn(async () => ({}));
-    const tool = createMemoryWriteTool({ write, writeRelationships: async () => ({}) });
+    const preflight = jest.fn(async () => {});
+    const tool = createMemoryWriteTool({ write, preflightRelationships: preflight, writeRelationships: async () => ({}) });
     await expect(tool.memory_write({ source_type: 'import', source_key: 'x', title: 'x', claims: [{ claim: 'x' }], relationships: [{ from_entity_name: ' ', to_entity_name: 'y', relation: 'owns' }] })).rejects.toThrow(/from_entity_name/);
+    expect(write).not.toHaveBeenCalled();
+    expect(preflight).not.toHaveBeenCalled();
+  });
+  test('refuses relationship writes without a preflight before saving claims', async () => {
+    const write = jest.fn(async () => ({}));
+    const tool = createMemoryWriteTool({ write, writeRelationships: async () => ({}) });
+    await expect(tool.memory_write({ source_type: 'import', source_key: 'x', title: 'x', claims: [{ claim: 'x' }], relationships: [{ from_entity_name: 'a', to_entity_name: 'b', relation: 'owns' }] })).rejects.toThrow(/cannot be verified/);
     expect(write).not.toHaveBeenCalled();
   });
 });

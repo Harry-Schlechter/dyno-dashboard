@@ -5,6 +5,7 @@ export interface MemoryReader {
 
 export interface MemoryWriter {
   write(input: unknown): Promise<unknown>;
+  preflightRelationships?(): Promise<void>;
   writeRelationships?(sourceType: string, sourceKey: string, edges: Array<Record<string, string>>): Promise<unknown>;
 }
 
@@ -63,10 +64,15 @@ export function createMemoryWriteTool(writer: MemoryWriter) {
         const edge = raw as Record<string, unknown>;
         return { from_entity_name: text(edge.from_entity_name, `relationships[${index}].from_entity_name`, 200)!, from_entity_type: edge.from_entity_type === undefined ? 'topic' : text(edge.from_entity_type, `relationships[${index}].from_entity_type`, 50)!, to_entity_name: text(edge.to_entity_name, `relationships[${index}].to_entity_name`, 200)!, to_entity_type: edge.to_entity_type === undefined ? 'topic' : text(edge.to_entity_type, `relationships[${index}].to_entity_type`, 50)!, relation: text(edge.relation, `relationships[${index}].relation`, 100)! };
       });
+      if (edges.length) {
+        const preflight = writer.preflightRelationships;
+        const writeRelationships = writer.writeRelationships;
+        if (!writeRelationships || !preflight) throw new Error('Relationship writer cannot be verified; no claims were saved.');
+        await preflight();
+      }
       const result = await writer.write({ source_type, source_key, title, ...(excerpt ? { excerpt } : {}), ...(occurred_at ? { occurred_at } : {}), claims });
       if (edges.length) {
-        if (!writer.writeRelationships) throw new Error('Relationship writer unavailable. Claims saved; graph edges were not written.');
-        await writer.writeRelationships(source_type as string, source_key, edges);
+        await writer.writeRelationships!(source_type as string, source_key, edges);
       }
       return result;
     },

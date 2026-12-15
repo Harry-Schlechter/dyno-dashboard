@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "shared_rules": [
+    "Review the whole supplied conversation window so references can be resolved, but derive every memory only from verified owner-authored user messages. Assistant messages may provide context, never evidence.",
+    "Capture only durable facts, preferences, decisions, commitments, important events, and meaningful project/status changes. Ignore routine questions, transient logistics, speculation, hypotheticals, and unresolved contradictions.",
+    "Preserve certainty, tense, and date precision exactly. A proposal or question is not an approved decision unless the owner's later user-authored message clearly accepts it. Never turn a presupposition into a fact.",
+    "Every claim must be no stronger than its cited user-message evidence. Return exact verbatim excerpts and stable message IDs; never use assistant paraphrases, tool output, quoted third-party text, or model inference as evidence.",
+    "If a conclusion needs multiple owner-authored turns, cite each exact supporting user turn; include assistant turns only as hidden reference-resolution context. Do not fabricate a missing date, entity, or link.",
+    "Do not extract credentials, authentication tokens, account numbers, or other secrets. Omit sensitive identifiers unless the user explicitly asks to retain them."
+  ],
+  "history_output_contract": {
+    "format": "JSON array only",
+    "item": {
+      "supporting_messages": [
+        {
+          "message_id": "verified owner-authored user-message ID",
+          "evidence_excerpt": "Exact contiguous excerpt from that one message"
+        }
+      ],
+      "claims": [
+        {
+          "claim": "Concise uncertainty-preserving durable memory",
+          "evidence_message_ids": [
+            "ID from supporting_messages"
+          ],
+          "entity_name": "optional exact entity",
+          "entity_type": "optional type"
+        }
+      ],
+      "relationships": [
+        {
+          "from_entity_name": "exact entity",
+          "from_entity_type": "optional type",
+          "to_entity_name": "exact entity",
+          "to_entity_type": "optional type",
+          "relation": "explicit relation",
+          "evidence_message_ids": [
+            "IDs from supporting_messages"
+          ]
+        }
+      ]
+    },
+    "rules": [
+      "Return no item for a conversation window with no durable memory.",
+      "Group claims that rely on the same evidence-message set in one item; use separate items for different evidence sets.",
+      "Every citation ID must be an owner-authored user message in this supplied page; every evidence_excerpt must be verbatim from that exact message.",
+      "Use assistant turns only to resolve references, never as memory evidence.",
+      "Relationships require explicit evidence for both named endpoints and their relation; omit inferred edges."
+    ]
+  },
+  "live_scope": [
+    "Live mode: consider only the current user-authored turn as new evidence; do not recast earlier conversation text as fresh evidence.",
+    "If useful memory exists, call memory_write with source_type \"conversation\", the stable message source key supplied below, and a verbatim top-level excerpt. Use one source-backed claim per item, maximum 20. Do not ask for per-message approval.",
+    "If there is nothing durable, do not call memory_write."
+  ]
+}

@@ -28,6 +28,17 @@ export function createMemoryDatabaseFromClient(client: SupabaseClient, owner: st
       if (error) throw new Error('Memory write failed: ' + error.message);
       return data;
     },
+    async preflightRelationships() {
+      const { error } = await client.rpc('memory_write_relationships', {
+        p_source_type: 'import', p_source_key: '__openclaw_relationship_writer_preflight__', p_relationships: [],
+      });
+      // This function deliberately has no "exists" operation. A missing source
+      // proves the RPC is installed and callable; the probe itself is read-only.
+      if (error && /relationship source not found/i.test(error.message)) return;
+      if (error) throw new Error('Memory relationship writer unavailable: ' + error.message);
+      // The sentinel source should never exist; if it does, the empty write is
+      // still harmless and the RPC has been verified.
+    },
     async writeRelationships(sourceType: string, sourceKey: string, edges: Array<Record<string, string>>) {
       const { data, error } = await client.rpc('memory_write_relationships', { p_source_type: sourceType, p_source_key: sourceKey, p_relationships: edges });
       if (error) throw new Error('Memory relationship write failed: ' + error.message);
