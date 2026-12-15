@@ -1,42 +1,34 @@
 import { ingestMemory, parseMemoryImport } from './ingest';
 declare const test: (name: string, fn: () => any) => void;
 declare const expect: any;
-const fixture = JSON.stringify({ source_type: 'note', source_key: 'synthetic:1', title: 'Synthetic note', excerpt: 'Only test data', claims: [{ claim: 'Synthetic claim', entity_name: 'Test entity' }] });
+const fixture = JSON.stringify({ source_type: 'note', source_key: 'synthetic:1', title: 'Synthetic note', excerpt: 'Only synthetic test data', claims: [{ claim: 'Synthetic claim', entity_name: 'Test entity' }] });
 test('parses source-backed synthetic import', () => { expect(parseMemoryImport(fixture).claims[0].claim).toBe('Synthetic claim'); });
 test('rejects missing source key and empty claim list', () => {
  expect(() => parseMemoryImport(JSON.stringify({ source_type: 'note', title: 'x', claims: ['x'] }))).toThrow('source_key is required.');
  expect(() => parseMemoryImport(JSON.stringify({ source_type: 'note', source_key: 'x', title: 'x', claims: [] }))).toThrow('at least one claim');
 });
-test('requires auth and writes stable idempotency keys', async () => {
+test('submits reviewed payload once through atomic idempotent RPC', async () => {
  const calls: any[] = [];
- const db: any = { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) }, from: (name: string) => ({ upsert: (row: any, options: any) => {
-   calls.push({ table: name, row, options });
-   const chain: any = { select: () => chain, single: async () => ({ data: { id: name + '-id' }, error: null }) };
-   if (name === 'memory_claims') chain.then = undefined;
-   return name === 'memory_claims' ? { select: async () => ({ data: [{ id: 'claim' }], error: null }) } : chain;
- } }) };
- expect(await ingestMemory(db, parseMemoryImport(fixture))).toEqual({ sourceId: 'memory_sources-id', inserted: 1 });
- expect(calls.find(c => c.table === 'memory_claims').row.idempotency_key).toBe('synthetic:1:0');
- await expect(ingestMemory({ auth: { getUser: async () => ({ data: {}, error: null }) } }, parseMemoryImport(fixture))).rejects.toThrow('Sign in');
-});
-test('same source key accepts identical retries and rejects changed payloads', async () => {
- let saved: any = null;
- const db: any = { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) }, from: (name: string) => {
-   if (name === 'memory_sources') return {
-     upsert: (row: any, options: any) => {
-       expect(options.ignoreDuplicates).toBe(true);
-       const chain: any = { select: () => chain, single: async () => {
-         if (saved) return { data: null, error: { message: 'no rows' } };
-         saved = { id: 'stable-source', payload_fingerprint: row.payload_fingerprint };
-         return { data: saved, error: null };
-       } }; return chain;
-     },
-     select: () => { const query: any = { eq: () => query, single: async () => ({ data: saved, error: null }) }; return query; },
-   };
-   return { upsert: () => ({ select: async () => ({ data: [], error: null }) }) };
+ const db: any = { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) }, rpc: async (name: string, args: any) => {
+   calls.push({ name, args }); return { data: { source_id: 'stable-source', claim_ids: ['stable-claim'] }, error: null };
  } };
- const original = parseMemoryImport(JSON.stringify({ ...JSON.parse(fixture), claims: [{ claim: 'Synthetic claim' }] }));
- expect(await ingestMemory(db, original)).toEqual({ sourceId: 'stable-source', inserted: 0 });
- expect(await ingestMemory(db, original)).toEqual({ sourceId: 'stable-source', inserted: 0 });
- await expect(ingestMemory(db, { ...original, title: 'Changed provenance' })).rejects.toThrow('different payload');
+ expect(await ingestMemory(db, parseMemoryImport(fixture))).toEqual({ sourceId: 'stable-source', inserted: 1 });
+ expect(calls).toHaveLength(1); expect(calls[0].name).toBe('memory_write');
+ expect(calls[0].args.payload.source_key).toBe('synthetic:1');
+ expect(calls[0].args.payload.claims[0].claim).toBe('Synthetic claim');
+});
+test('retries preserve stable source identity and RPC errors propagate without partial client writes', async () => {
+ let count = 0;
+ const db: any = { auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) }, rpc: async (_: string, args: any) => {
+   count++; expect(args.payload.source_key).toBe('synthetic:1');
+   if (count === 1) return { data: { source_id: 'stable-source', claim_ids: ['stable-claim'] }, error: null };
+   return { data: null, error: { message: 'synthetic rollback' } };
+ } };
+ expect(await ingestMemory(db, parseMemoryImport(fixture))).toEqual({ sourceId: 'stable-source', inserted: 1 });
+ await expect(ingestMemory(db, parseMemoryImport(fixture))).rejects.toThrow('synthetic rollback');
+ expect(count).toBe(2);
+});
+test('requires authentication and atomic RPC', async () => {
+ await expect(ingestMemory({ auth: { getUser: async () => ({ data: {}, error: null }) }, rpc: () => {} }, parseMemoryImport(fixture))).rejects.toThrow('Sign in');
+ await expect(ingestMemory({ auth: { getUser: async () => ({ data: { user: { id: 'synthetic-user' } } }) } }, parseMemoryImport(fixture))).rejects.toThrow('Atomic memory_write RPC');
 });
