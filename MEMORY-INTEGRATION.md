@@ -22,12 +22,14 @@ const result = await ingestMemory(authenticatedSupabase, parseMemoryImport(JSON.
 })));
 ```
 
-This repo is a React dashboard and does not contain a Gateway plugin, native
-OpenClaw MCP server, or secure mechanism to transfer its browser auth session
-to the Gateway. Therefore these helpers are the complete interface contract,
-not a live OpenClaw tool registration; plugging them into Gateway requires a
-separately reviewed authenticated adapter. No plugin was installed/enabled, no
-production migration was run, and no real history was uploaded.
+This repo is a React dashboard; the browser auth session is not transferred
+to the Gateway. A separately packaged native OpenClaw plugin now provides the
+agent-facing adapter, using the configured fixed-owner service-role path. The
+plugin was verified installed/enabled in the live OpenClaw registry on
+2026-12-15; live `memory_write`, `memory_search`, and `memory_recent` calls
+were exercised with one clearly marked synthetic test record. This does not
+make the dashboard's browser session available to the Gateway, nor establish
+that historical conversation data has been imported.
 
 Search is lexical PostgreSQL full-text search on active claims; vector search
 is not available until the pgvector migration is reviewed/applied and a safe
@@ -36,3 +38,14 @@ entire content as one claim; they preserve source provenance but do not extract
 individual events or facts.
 
 Synthetic tests: `CI=true npm test -- --watchAll=false --runInBand src/lib/memory`.
+
+
+## Native plugin and session-provider progress
+
+The repository includes an OpenClaw native plugin entry at `src/lib/memory/openclaw/plugin.ts` using the host `defineToolPlugin` API, TypeBox schemas, and a source entry declared in the package metadata. It registers `memory_recent`, `memory_search`, and `memory_write`. This plugin currently uses the existing Supabase service-role credential and hard-codes the single owner; reads and writes do not accept an owner argument. Migration `037_memory_owner_read_rpc.sql` moves reads to fixed-owner database functions. Read-only inspection of the connected Supabase migration ledger on 2026-12-15 confirmed versions `0036 second_brain_write_rpc` and `0037 memory_owner_read_rpc` are applied.
+
+**Important residual risk:** OpenClaw documents that native plugins run in-process and are not sandboxed; tool allowlists limit which agent can invoke a tool, but do not isolate plugin credentials from other trusted in-process code. Supabase `service_role` bypasses RLS and retains broad project privileges, so the fixed-owner RPCs are defense-in-depth for this plugin's normal call path, NOT database-enforced limits against a compromised plugin or leaked service key. Keep this plugin trusted, use a private single-owner Gateway and strict tool policy, and store the service key only in the trusted host environment. A true DB-side least-privilege guarantee requires using a signed authenticated user's JWT plus anon key and `auth.uid()` RLS (the existing RLS adapter supports this), with an operator-provisioned user session. No supported OpenClaw-owned Supabase session binding/token was available here. Do not claim the service-key configuration has RLS isolation.
+
+`src/lib/memory/openclaw/session.ts` implements refresh-token rotation and the secret-store interface with single-flight refresh, but does not itself persist tokens. `src/lib/memory/rlsAdapter.ts` is a PostgREST adapter that enforces user JWT shape and uses the public anon key, leaving authorization to Supabase RLS. These pieces are covered by synthetic tests, but there is no supported OpenClaw secret-store binding, interactive sign-in/bootstrap, or composition that supplies a real user-scoped writer. No token is present in repo config/environment, so end-to-end auth cannot be activated without inventing a credential flow.
+
+The adapter's automated tests use synthetic tokens and mocked fetch/host registration; they do not contact Supabase or provision a session. Separate live verification on 2026-12-15 wrote one explicitly synthetic test claim through `memory_write`, found it through `memory_search` and `memory_recent`, and confirmed the claim/source rows by ID using a read-only Supabase query. That test record remains in the database; no cleanup was attempted. The production `/memory` route redirects unauthenticated requests to `/login`; this runtime had no browser automation tool to inspect an existing authenticated session, and no local dashboard server was running. Source inspection confirms the page has a lexical entity/claim search, relationship traversal (1–4 hops), drag/zoom graph, and a manual JSON import form. The correction UI is now implemented locally with an authenticated RPC client and an atomic migration `038_memory_claim_correction.sql`; it preserves the prior claim as superseded and keeps the replacement source-backed. The migration is not applied, and authenticated dashboard end-to-end behavior remains unverified. Current live data has one synthetic entity/claim and zero relationships. Historical import is not implemented as a pipeline: the UI accepts user-supplied JSON only; no historical conversation data was imported.
