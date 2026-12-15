@@ -3,7 +3,9 @@
 `daily_sources.py` implements explicit source selection; `daily_runner.py`
 orchestrates those sources with injected host adapters. Start
 with `manifest.example.json`; copy it to a private manifest and set
-`selected: true` only for owner-approved session keys or document paths. Paths
+`selected: true` only for owner-approved session keys or document paths. A
+selected session also requires its transcript UUID from native `sessions_search`
+for incremental anchor pagination. Paths
 are relative to the manifest directory; symlink escapes, missing files,
 non-UTF-8 files, duplicate selections and files over 48,000 bytes are rejected.
 Unselected entries are not opened. Selected documents are converted to a

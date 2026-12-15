@@ -36,13 +36,11 @@ def selected_sources(manifest: dict) -> tuple[list[dict], list[dict]]:
         if kind == 'session':
             key = source.get('session_key')
             if not isinstance(key, str) or not key.strip(): raise ValueError('selected session needs session_key')
+            session_id = source.get('session_id')
+            if not isinstance(session_id, str) or not session_id.strip():
+                raise ValueError('selected daily session needs transcript session_id from native session search')
             ident = ('session', key)
-            item={'session_key':key}
-            if source.get('session_id') is not None:
-                if not isinstance(source['session_id'],str) or not source['session_id'].strip():
-                    raise ValueError('session_id must be a non-empty string')
-                item['session_id']=source['session_id']
-            sessions.append(item)
+            sessions.append({'session_key':key,'session_id':session_id})
         elif kind == 'document':
             rel = source.get('path')
             if not isinstance(rel, str) or not rel.strip(): raise ValueError('selected document needs path')

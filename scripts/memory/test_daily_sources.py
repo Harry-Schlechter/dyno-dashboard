@@ -18,17 +18,19 @@ def manifest(sources):
 class DailySourceTests(unittest.TestCase):
     def test_only_explicitly_selected_sources_are_included(self):
         sessions, docs = daily.selected_sources(manifest([
-            {'type':'session','session_key':'owner:direct:1','selected':True},
+            {'type':'session','session_key':'owner:direct:1','session_id':'uuid-1','selected':True},
             {'type':'session','session_key':'group:2','selected':False},
             {'type':'document','path':'notes.md','selected':False}]))
-        self.assertEqual(sessions,[{'session_key':'owner:direct:1'}]); self.assertEqual(docs,[])
+        self.assertEqual(sessions,[{'session_key':'owner:direct:1','session_id':'uuid-1'}]); self.assertEqual(docs,[])
 
     def test_duplicate_and_malformed_selected_sources_fail_closed(self):
         with self.assertRaisesRegex(ValueError,'duplicate'):
-            daily.selected_sources(manifest([{'type':'session','session_key':'x','selected':True},
-              {'type':'session','session_key':'x','selected':True}]))
+            daily.selected_sources(manifest([{'type':'session','session_key':'x','session_id':'u','selected':True},
+              {'type':'session','session_key':'x','session_id':'u','selected':True}]))
         with self.assertRaisesRegex(ValueError,'session_key'):
             daily.selected_sources(manifest([{'type':'session','selected':True}]))
+        with self.assertRaisesRegex(ValueError,'session_id'):
+            daily.selected_sources(manifest([{'type':'session','session_key':'x','selected':True}]))
 
     def test_selected_document_uses_bounded_shared_history_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:

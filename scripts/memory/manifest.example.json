@@ -2,7 +2,7 @@
   "version": 1,
   "policy": "explicit-selection-only; no automatic imports",
   "sources": [
-    {"type": "session", "session_key": "agent:owner:direct:example", "selected": false},
+    {"type": "session", "session_key": "agent:owner:direct:example", "session_id": "<UUID from sessions_search>", "selected": false},
     {"type": "document", "path": "selected-notes.md", "selected": false}
   ]
 }
