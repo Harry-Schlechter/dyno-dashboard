@@ -1,5 +1,5 @@
 // @ts-nocheck CRA supplies Jest globals at test runtime; the app tsconfig does not.
-import { bindMemoryRpcWriter, bindOpenClawAgentTurn, createFileCheckpointStore, prepareGatewayHistoryPage, runGatewayAgentTurn, runGatewayHistoryDryRun } from './gatewayAgentTurn';
+import { bindMemoryRpcWriter, bindOpenClawAgentTurn, createFileCheckpointStore, prepareGatewayHistoryPage, processGatewayHistoryPage, resolveGatewayHistoryRequest, runGatewayAgentTurn, runGatewayHistoryDryRun } from './gatewayAgentTurn';
 import { mkdtemp, readFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -86,6 +86,58 @@ describe('Gateway agent-turn history adapter', () => {
     };
     await runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'daily-incremental', ports });
     expect(requests[0]).toMatchObject({ sessionId: 'transcript-uuid', messageId: 'u0', conversationOnly: true });
+  });
+
+  test('native page adapter validates the approved request, writes, then saves UUID-bound checkpoint', async () => {
+    const saves: any[] = []; const writeCalls: any[] = []; const guard = jest.fn();
+    const result = await processGatewayHistoryPage({
+      historyPage: history, historyRequest: { sessionKey: history.sessionKey, limit: 2, conversationOnly: true },
+      extractions, mode: 'historical-backfill', limit: 2,
+      approvedSources: [{ sessionKey: history.sessionKey, sessionId: 'e107cbe6-f02b-47b6-aa00-408632ecedd6' }],
+      assertCurrent: guard, beforeEffect: guard, loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (...args: any[]) => { saves.push(args); },
+      writeBatch: async (batch: any) => { writeCalls.push(batch); return batch.writes.map((write: any) => write.source_key); },
+    });
+    expect(result).toMatchObject({ writes: 1, checkpoint_saved: true, dry_run: false, next_request: { cursor: 'older-2' } });
+    expect(writeCalls).toHaveLength(1);
+    expect(saves).toHaveLength(1);
+    expect(saves[0][2].transcript_session_id).toBe('e107cbe6-f02b-47b6-aa00-408632ecedd6');
+    expect(guard).toHaveBeenCalled();
+  });
+
+  test('native page dry run has no batch write or checkpoint effect', async () => {
+    const writes: any[] = []; const saves: any[] = [];
+    const result = await processGatewayHistoryPage({
+      historyPage: history, historyRequest: { sessionKey: history.sessionKey, limit: 2, conversationOnly: true },
+      extractions, mode: 'historical-backfill', limit: 2, dryRun: true,
+      approvedSources: [{ sessionKey: history.sessionKey, sessionId: 'e107cbe6-f02b-47b6-aa00-408632ecedd6' }],
+      assertCurrent: () => {}, beforeEffect: () => {}, loadCheckpoint: async () => undefined,
+      saveCheckpoint: async (...args: any[]) => { saves.push(args); },
+      writeBatch: async (batch: any) => { writes.push(batch); return batch.writes.map((write: any) => write.source_key); },
+    });
+    expect(result).toMatchObject({ writes: 1, checkpoint_saved: false, dry_run: true });
+    expect(writes).toHaveLength(0); expect(saves).toHaveLength(0);
+  });
+
+  test('native page adapter rejects unapproved source and stale continuation before writing', async () => {
+    const base: any = {
+      historyPage: history, historyRequest: { sessionKey: history.sessionKey, limit: 2, conversationOnly: true },
+      extractions, mode: 'historical-backfill', limit: 2,
+      approvedSources: [{ sessionKey: 'another-session', sessionId: 'e107cbe6-f02b-47b6-aa00-408632ecedd6' }],
+      assertCurrent: () => {}, beforeEffect: () => {}, loadCheckpoint: async () => undefined,
+      saveCheckpoint: async () => {}, writeBatch: async () => [],
+    };
+    await expect(processGatewayHistoryPage(base)).rejects.toThrow('not explicitly allowlisted');
+    base.approvedSources = [{ sessionKey: history.sessionKey, sessionId: 'e107cbe6-f02b-47b6-aa00-408632ecedd6' }];
+    base.loadCheckpoint = async () => ({ session_key: history.sessionKey, mode: 'historical-backfill', has_more: true, older_cursor: 'older-newer', completed_message_ids: [] });
+    await expect(processGatewayHistoryPage(base)).rejects.toThrow('stale or does not match');
+  });
+
+  test('next-request adapter fails closed when a backfill checkpoint lacks its continuation', async () => {
+    await expect(resolveGatewayHistoryRequest({
+      sessionKey: history.sessionKey, mode: 'historical-backfill', transcriptSessionId: 'e107cbe6-f02b-47b6-aa00-408632ecedd6',
+      loadCheckpoint: async () => ({ session_key: history.sessionKey, mode: 'historical-backfill', has_more: true }),
+    })).rejects.toThrow('no usable continuation');
   });
 
   test('rejects assistant evidence and does not persist checkpoint', async () => {

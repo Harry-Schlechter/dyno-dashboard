@@ -57,7 +57,7 @@ const messageText = (content: any): string => typeof content === 'string' ? cont
 const messageMetadata = (message: any) => message?.__openclaw ?? message?.metadata ?? {};
 
 /** Shared evidence/source-key checks aligned with the history-batch CLI contract. */
-export function prepareGatewayHistoryPage(history: any, extractions: any, checkpoint: Checkpoint | undefined, mode: string): PreparedPage {
+export function prepareGatewayHistoryPage(history: any, extractions: any, checkpoint: Checkpoint | undefined, mode: string, transcriptSessionId?: string): PreparedPage {
   if (!Array.isArray(history?.messages) || history.messages.length > 64 || history.truncated || history.contentTruncated || history.droppedMessages) throw new Error('history page incomplete or over bound');
   const sessionKey = history.sessionKey;
   if (!sessionKey || !Array.isArray(extractions)) throw new Error('history session and extraction array required');
@@ -106,24 +106,28 @@ export function prepareGatewayHistoryPage(history: any, extractions: any, checkp
     localKeys.add(sourceKey);
   }
   const completed = [...new Set([...previousIds, ...owners])].slice(-128);
-  const proposal: Checkpoint = { session_key: sessionKey, session_id: sessionId, mode, completed_message_ids: completed, last_owner_message_id: owners[owners.length - 1] ?? checkpoint?.last_owner_message_id, older_cursor: history.olderCursor, newer_cursor: history.newerCursor, next_offset: history.nextOffset, has_more: Boolean(history.hasMore), transcript_session_id: history.transcriptSessionId ?? history.session_uuid ?? checkpoint?.transcript_session_id };
+  const resolvedTranscriptSessionId = history.transcriptSessionId ?? history.session_uuid ?? transcriptSessionId ?? checkpoint?.transcript_session_id;
+  if (checkpoint?.transcript_session_id && resolvedTranscriptSessionId !== checkpoint.transcript_session_id) throw new Error('checkpoint transcript UUID mismatch');
+  const proposal: Checkpoint = { session_key: sessionKey, session_id: sessionId, mode, completed_message_ids: completed, last_owner_message_id: owners[owners.length - 1] ?? checkpoint?.last_owner_message_id, older_cursor: history.olderCursor, newer_cursor: history.newerCursor, next_offset: history.nextOffset, has_more: Boolean(history.hasMore), ...(resolvedTranscriptSessionId ? { transcript_session_id: resolvedTranscriptSessionId } : {}) };
   return { session_key: sessionKey, session_id: sessionId, mode, writes, rejected, has_more: Boolean(history.hasMore), checkpoint_proposal: proposal };
 }
 
 /** Existing RPC writer adapter; checks graph RPC availability before any page claims. */
-export function bindMemoryRpcWriter(writer: MemoryWriter) {
+export function bindMemoryRpcWriter(writer: MemoryWriter, beforeEffect: () => void = () => {}) {
   const validatedWrite = createMemoryWriteTool(writer);
   return async (batch: PreparedPage): Promise<string[]> => {
     const hasEdges = batch.writes.some((write) => Array.isArray(write.relationships) && write.relationships.length > 0);
     if (hasEdges) {
       if (!writer.preflightRelationships || !writer.writeRelationships) throw new Error('relationship writer cannot be preflighted');
+      beforeEffect();
       await writer.preflightRelationships();
     }
     const ack: string[] = [];
     for (const write of batch.writes) {
       const { relationships, ...claimPayload } = write;
+      beforeEffect();
       await validatedWrite.memory_write(claimPayload);
-      if (relationships?.length) await writer.writeRelationships!('import', write.source_key, relationships);
+      if (relationships?.length) { beforeEffect(); await writer.writeRelationships!('import', write.source_key, relationships); }
       ack.push(write.source_key);
     }
     return ack;
@@ -204,6 +208,87 @@ function requestFor(checkpoint: Checkpoint, sessionKey: string, mode: string, li
     if (typeof anchor === 'string' && typeof sid === 'string') { req.messageId = anchor; req.sessionId = sid; }
   }
   return req;
+}
+
+function sameHistoryRequest(actual: unknown, expected: HistoryRequest): boolean {
+  if (!actual || typeof actual !== 'object' || Array.isArray(actual)) return false;
+  const keys = Object.keys(actual as Record<string, unknown>).sort();
+  const expectedKeys = Object.keys(expected).sort();
+  if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return false;
+  return expectedKeys.every((key) => (actual as Record<string, unknown>)[key] === (expected as Record<string, unknown>)[key]);
+}
+
+/** Resolve the next native sessions_history call from a source-scoped checkpoint. */
+export async function resolveGatewayHistoryRequest(input: {
+  sessionKey: string; mode: string; limit?: number; transcriptSessionId: string;
+  loadCheckpoint: (sessionKey: string, mode: string) => Promise<Checkpoint | undefined>;
+}) {
+  safeMode(input.mode);
+  const limit = input.limit ?? 64;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64) throw new Error('history limit must be 1..64');
+  if (!input.sessionKey || !input.transcriptSessionId) throw new Error('session key and approved transcript UUID required');
+  const checkpoint = await input.loadCheckpoint(input.sessionKey, input.mode);
+  if (checkpoint && (checkpoint.session_key !== input.sessionKey || checkpoint.mode !== input.mode)) throw new Error('checkpoint scope mismatch');
+  if (checkpoint?.transcript_session_id && checkpoint.transcript_session_id !== input.transcriptSessionId) throw new Error('approved transcript UUID differs from checkpoint');
+  if (input.mode === 'historical-backfill' && checkpoint && checkpoint.has_more === false) return { complete: true, request: null, checkpoint };
+  const request = checkpoint
+    ? requestFor(checkpoint, input.sessionKey, input.mode, limit, input.transcriptSessionId)
+    : { sessionKey: input.sessionKey, limit, conversationOnly: true as const };
+  if (input.mode === 'daily-incremental' && checkpoint && !request.cursor && (!request.messageId || !request.sessionId)) {
+    throw new Error('daily incremental needs a transcript UUID and last-owner-message anchor');
+  }
+  if (input.mode === 'historical-backfill' && checkpoint?.has_more && !request.cursor && request.offset === undefined) {
+    throw new Error('backfill checkpoint has more history but no usable continuation');
+  }
+  return { complete: false, request, checkpoint };
+}
+
+/**
+ * Process one page already fetched by the admitted agent through native
+ * `sessions_history`. The current model supplies extraction JSON; this function
+ * validates it, writes via the bound database adapter, then advances the
+ * private checkpoint only after exact acknowledgements.
+ */
+export async function processGatewayHistoryPage(input: {
+  historyPage: any; historyRequest: HistoryRequest; extractions: unknown; mode: string;
+  approvedSources: Array<{ sessionKey: string; sessionId: string }>; limit?: number; dryRun?: boolean;
+  assertCurrent: () => void; beforeEffect: () => void;
+  loadCheckpoint: (sessionKey: string, mode: string) => Promise<Checkpoint | undefined>;
+  saveCheckpoint: (sessionKey: string, mode: string, checkpoint: Checkpoint) => Promise<void>;
+  writeBatch: (batch: PreparedPage) => Promise<string[]>;
+}) {
+  safeMode(input.mode);
+  const history = input.historyPage;
+  const sessionKey = history?.sessionKey;
+  const approved = input.approvedSources.find((item) => item.sessionKey === sessionKey);
+  if (!approved || !approved.sessionId) throw new Error('history source is not explicitly allowlisted');
+  if (!Array.isArray(history?.messages) || history.messages.length > 64 || history.truncated || history.contentTruncated || history.droppedMessages) throw new Error('native history page incomplete or over bound');
+  if (input.historyRequest?.sessionKey !== sessionKey || input.historyRequest.conversationOnly !== true) throw new Error('native history request/source mismatch');
+  const limit = input.limit ?? input.historyRequest.limit;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64 || input.historyRequest.limit !== limit || history.messages.length > limit) throw new Error('history request limit mismatch');
+  const next = await resolveGatewayHistoryRequest({ sessionKey, mode: input.mode, limit, transcriptSessionId: approved.sessionId, loadCheckpoint: input.loadCheckpoint });
+  if (next.complete || !next.request) throw new Error('history source is already complete');
+  if (!sameHistoryRequest(input.historyRequest, next.request)) throw new Error('native history request is stale or does not match the checkpoint');
+  input.assertCurrent();
+  const batch = prepareGatewayHistoryPage(history, input.extractions, next.checkpoint, input.mode, approved.sessionId);
+  if (input.dryRun === true) {
+    input.assertCurrent();
+    const nextRequest = input.mode === 'daily-incremental' || batch.has_more
+      ? requestFor(batch.checkpoint_proposal, sessionKey, input.mode, limit, approved.sessionId)
+      : null;
+    return { session_key: sessionKey, mode: input.mode, messages: history.messages.length, writes: batch.writes.length, source_keys: batch.writes.map((write) => write.source_key), has_more: batch.has_more, checkpoint_saved: false, dry_run: true, next_request: nextRequest };
+  }
+  const acknowledged = batch.writes.length ? await input.writeBatch(batch) : [];
+  const expected = new Set(batch.writes.map((write) => write.source_key));
+  const ack = new Set(acknowledged);
+  if (expected.size !== ack.size || [...expected].some((key) => !ack.has(key))) throw new Error('checkpoint withheld: missing or unexpected write acknowledgements');
+  input.beforeEffect();
+  await input.saveCheckpoint(sessionKey, input.mode, batch.checkpoint_proposal);
+  input.assertCurrent();
+  const nextRequest = input.mode === 'daily-incremental' || batch.has_more
+    ? requestFor(batch.checkpoint_proposal, sessionKey, input.mode, limit, approved.sessionId)
+    : null;
+  return { session_key: sessionKey, mode: input.mode, messages: history.messages.length, writes: expected.size, has_more: batch.has_more, checkpoint_saved: true, dry_run: false, next_request: nextRequest };
 }
 
 /** Atomic local checkpoint files, scoped by session + mode; no transcript text is stored. */
