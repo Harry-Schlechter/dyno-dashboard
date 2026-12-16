@@ -8,6 +8,8 @@ import { createMemoryWriteTool, MemoryWriter } from './tools';
 export type HistoryRequest = { sessionKey: string; limit: number; conversationOnly: true; cursor?: string; offset?: number; messageId?: string; sessionId?: string };
 export type Checkpoint = { session_key: string; mode: string; session_id?: string; [key: string]: unknown };
 export type PreparedPage = { writes: Array<Record<string, any>>; checkpoint_proposal: Checkpoint; has_more?: boolean; [key: string]: unknown };
+const MAX_HISTORY_PAGE_BYTES = 64 * 1024;
+
 export type GatewayTurnPorts = {
   /** Must be bound to the admitted native sessions_history tool for this turn. */
   readHistory: (request: HistoryRequest) => Promise<any>;
@@ -59,6 +61,7 @@ const messageMetadata = (message: any) => message?.__openclaw ?? message?.metada
 /** Shared evidence/source-key checks aligned with the history-batch CLI contract. */
 export function prepareGatewayHistoryPage(history: any, extractions: any, checkpoint: Checkpoint | undefined, mode: string, transcriptSessionId?: string): PreparedPage {
   if (!Array.isArray(history?.messages) || history.messages.length > 64 || history.truncated || history.contentTruncated || history.droppedMessages) throw new Error('history page incomplete or over bound');
+  if (Buffer.byteLength(JSON.stringify(history), 'utf8') > MAX_HISTORY_PAGE_BYTES) throw new Error('history page exceeds 64 KiB bound');
   const sessionKey = history.sessionKey;
   if (!sessionKey || !Array.isArray(extractions)) throw new Error('history session and extraction array required');
   if (checkpoint && (checkpoint.session_key !== sessionKey || checkpoint.mode !== mode)) throw new Error('checkpoint scope mismatch');
@@ -99,7 +102,7 @@ export function prepareGatewayHistoryPage(history: any, extractions: any, checkp
     });
     const edges = (item.relationships ?? []).map((edge: any) => {
       const cited = edge?.evidence_message_ids ?? ids;
-      if (!Array.isArray(cited) || cited.some((id: string) => !evidence[id]) || !edge.from_entity_name || !edge.to_entity_name || !edge.relation) throw new Error(`invalid relationship evidence for ${sourceKey}`);
+      if (!Array.isArray(cited) || !cited.length || cited.some((id: string) => !evidence[id]) || !edge.from_entity_name || !edge.to_entity_name || !edge.relation) throw new Error(`invalid relationship evidence for ${sourceKey}`);
       return { from_entity_name: edge.from_entity_name, ...(edge.from_entity_type ? { from_entity_type: edge.from_entity_type } : {}), to_entity_name: edge.to_entity_name, ...(edge.to_entity_type ? { to_entity_type: edge.to_entity_type } : {}), relation: edge.relation };
     });
     writes.push({ source_type: 'import', source_key: sourceKey, title: 'Historical conversation evidence', excerpt: ids.map((id) => `[OpenClaw message ${id}]\n${evidence[id]}`).join('\n\n'), claims, ...(edges.length ? { relationships: edges } : {}) });
@@ -160,6 +163,7 @@ export async function runGatewayAgentTurn(input: { sessionKey: string; mode: str
   const history = await ports.readHistory(request);
   if (!history || history.sessionKey !== sessionKey) throw new Error('native history response has wrong session scope');
   if (history.truncated || history.contentTruncated || history.droppedMessages || !Array.isArray(history.messages) || history.messages.length > limit) throw new Error('native history page incomplete or over bound; refusing extraction');
+  if (Buffer.byteLength(JSON.stringify(history), 'utf8') > MAX_HISTORY_PAGE_BYTES) throw new Error('native history page exceeds 64 KiB bound; refusing extraction');
   const packet = { mode, session_key: sessionKey, history };
   const generated = await ports.complete(packet);
   let extractions: unknown;
@@ -182,7 +186,7 @@ export async function runGatewayAgentTurn(input: { sessionKey: string; mode: str
 export async function runGatewayHistoryDryRun(input: { historyPage: any; mode: string; runtimeLlm: { complete: (request: any) => Promise<{ text?: string; stopReason?: string }> }; limit?: number }) {
   const page = input.historyPage;
   if (!page || typeof page.sessionKey !== 'string' || !page.sessionKey) throw new Error('native sessions_history page required');
-  if (Buffer.byteLength(JSON.stringify(page), 'utf8') > 80 * 1024) throw new Error('native history page exceeds 80 KiB bound');
+  if (Buffer.byteLength(JSON.stringify(page), 'utf8') > MAX_HISTORY_PAGE_BYTES) throw new Error('native history page exceeds 64 KiB bound');
   const ports = bindOpenClawAgentTurn({
     sessionsHistory: async (request) => {
       if (request.sessionKey !== page.sessionKey) throw new Error('history page session scope mismatch');
@@ -263,6 +267,7 @@ export async function processGatewayHistoryPage(input: {
   const approved = input.approvedSources.find((item) => item.sessionKey === sessionKey);
   if (!approved || !approved.sessionId) throw new Error('history source is not explicitly allowlisted');
   if (!Array.isArray(history?.messages) || history.messages.length > 64 || history.truncated || history.contentTruncated || history.droppedMessages) throw new Error('native history page incomplete or over bound');
+  if (Buffer.byteLength(JSON.stringify(history), 'utf8') > MAX_HISTORY_PAGE_BYTES) throw new Error('native history page exceeds 64 KiB bound');
   if (input.historyRequest?.sessionKey !== sessionKey || input.historyRequest.conversationOnly !== true) throw new Error('native history request/source mismatch');
   const limit = input.limit ?? input.historyRequest.limit;
   if (!Number.isInteger(limit) || limit < 1 || limit > 64 || input.historyRequest.limit !== limit || history.messages.length > limit) throw new Error('history request limit mismatch');

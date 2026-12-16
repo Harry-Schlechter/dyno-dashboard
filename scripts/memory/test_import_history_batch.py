@@ -65,6 +65,13 @@ class HistoryBatchTests(unittest.TestCase):
         self.assertEqual(batch.next_history_request(first)['cursor'],'cursor-older')
         self.assertEqual(batch.next_history_request(batch.prepare_page(h,[],mode='daily-incremental'))['cursor'],'cursor-newer')
 
+    def test_older_cursor_without_has_more_still_advances_history(self):
+        h=history([message('m1','I prefer tea.')])
+        h.pop('hasMore')
+        result=batch.prepare_page(h,[])
+        self.assertTrue(result['has_more'])
+        self.assertEqual(batch.next_history_request(result)['cursor'],'cursor-older')
+
     def test_empty_extraction_advances_all_verified_owner_turns_after_ack(self):
         h=history([message('m1','Just checking.'),message('a1','No durable fact.','assistant')])
         prepared=batch.prepare_page(h,[])

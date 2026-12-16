@@ -146,16 +146,19 @@ def prepare_page(history, extractions, checkpoint=None, mode='historical-backfil
         writes.append(payload); local_source_keys.add(source_key)
     next_ids=list(dict.fromkeys(list((checkpoint or {}).get('completed_message_ids',[]))+owner_ids))[-128:]
     last_owner_id=owner_ids[-1] if owner_ids else (checkpoint or {}).get('last_owner_message_id')
+    continuation_cursor=history.get('olderCursor' if mode=='historical-backfill' else 'newerCursor')
+    has_more=bool(history.get('hasMore') or continuation_cursor or
+        (mode=='historical-backfill' and isinstance(history.get('nextOffset'),int)))
     proposal={'session_key':session_key,'session_id':session_id,
         'transcript_session_id':history.get('transcriptSessionId') or history.get('session_uuid') or transcript_session_id,
         'mode':mode,'completed_message_ids':next_ids,
         'last_owner_message_id':last_owner_id,'older_cursor':history.get('olderCursor'),
         'newer_cursor':history.get('newerCursor'),'next_offset':history.get('nextOffset'),
-        'has_more':bool(history.get('hasMore'))}
+        'has_more':has_more}
     return {'session_key':session_key,'session_id':session_id,'mode':mode,'writes':writes,
         'rejected':rejected,'processed_message_ids':sorted(set(owner_ids)),
         'page_cursor':history.get('olderCursor' if mode=='historical-backfill' else 'newerCursor'),
-        'has_more':bool(history.get('hasMore')),'checkpoint_proposal':proposal}
+        'has_more':has_more,'checkpoint_proposal':proposal}
 
 
 def next_history_request(batch, transcript_session_id=None):

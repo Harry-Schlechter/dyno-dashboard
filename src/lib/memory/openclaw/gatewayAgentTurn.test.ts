@@ -152,6 +152,20 @@ describe('Gateway agent-turn history adapter', () => {
     expect(saves).toHaveLength(0);
   });
 
+  test('rejects oversized native history before model extraction', async () => {
+    const oversized = { ...history, messages: [{ ...history.messages[0], content: 'x'.repeat(65 * 1024) }] };
+    const complete = jest.fn(async () => '[]');
+    const ports = { readHistory: async () => oversized, complete, preparePage: prepareGatewayHistoryPage,
+      writeBatch: async () => [], loadCheckpoint: async () => undefined, saveCheckpoint: async () => {} };
+    await expect(runGatewayAgentTurn({ sessionKey: history.sessionKey, mode: 'historical-backfill', ports })).rejects.toThrow('exceeds 64 KiB');
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  test('rejects relationship edges with an empty evidence citation list', () => {
+    const bad = [{ ...extractions[0], relationships: [{ from_entity_name: 'Harry', to_entity_name: 'quiet table', relation: 'prefers', evidence_message_ids: [] }] }];
+    expect(() => prepareGatewayHistoryPage(history, bad, undefined, 'historical-backfill')).toThrow('invalid relationship evidence');
+  });
+
   test('withholds checkpoint on missing write acknowledgement', async () => {
     const saves: any[] = [];
     const ports = { readHistory: async () => history, complete: async () => JSON.stringify(extractions),
