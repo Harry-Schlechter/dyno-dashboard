@@ -29,3 +29,10 @@ coverage/
 
 # Local Netlify folder
 .netlify
+
+# Python
+__pycache__/
+*.pyc
+
+# OpenClaw local agent cache
+.openclaw/

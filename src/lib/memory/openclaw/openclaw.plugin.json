@@ -1,0 +1,40 @@
+{
+  "id": "dyno-memory",
+  "name": "Dyno Memory",
+  "description": "Owner-scoped memory graph tools.",
+  "categories": [
+    "productivity"
+  ],
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "autoCaptureSessionKeys": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "maxItems": 50
+      },
+      "historyImportSources": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sessionKey": { "type": "string", "minLength": 1, "maxLength": 300 },
+            "sessionId": { "type": "string", "minLength": 36, "maxLength": 36 }
+          },
+          "required": ["sessionKey", "sessionId"],
+          "additionalProperties": false
+        },
+        "maxItems": 10
+      }
+    },
+    "additionalProperties": false
+  },
+  "version": "0.1.0",
+  "contracts": {
+    "tools": ["memory_recent", "memory_search", "memory_write", "memory_history_next_request", "memory_history_process_page"],
+    "conversationAccess": ["read"]
+  }
+}
