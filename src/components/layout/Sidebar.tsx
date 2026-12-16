@@ -22,7 +22,6 @@ import {
   Book,
   Insights,
   Mic,
-  ChatBubbleOutline,
   AutoAwesome,
   FavoriteBorder,
   Settings as SettingsIcon,
@@ -30,7 +29,6 @@ import {
   Hub,
 } from '@mui/icons-material';
 import { useAuth, isDemo } from '../../lib/auth';
-import { useChat } from '../chat/ChatContext';
 
 const DRAWER_WIDTH = 200;
 
@@ -66,8 +64,7 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, onOpen }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const { user } = useAuth();
-  const { openChat } = useChat();
-  // Phone/tablet: chat + voice live in the menu (their floating buttons collided with the menu button)
+  // Phone/tablet: voice lives in the menu (its floating button collided with the menu button)
   const showAssistantTabs = isMobile && user?.role === 'owner' && !isDemo();
 
   const navItems = user?.role === 'guest' ? GUEST_NAV_ITEMS : ALL_NAV_ITEMS;
@@ -101,7 +98,6 @@ const Sidebar: React.FC<SidebarProps> = ({ open, onClose, onOpen }) => {
         <>
           <List sx={{ py: 0, mb: 1 }}>
             {[
-              { label: 'Chat with Dyno', icon: ChatBubbleOutline, onClick: () => { openChat({ agent: 'general', label: 'Dyno' }); onClose(); } },
               { label: 'Talk to Dyno', icon: Mic, onClick: () => { window.open('https://harrys-mac-mini.tailafee7c.ts.net', '_blank'); onClose(); } },
             ].map(({ label, icon: TabIcon, onClick }) => (
               <ListItem key={label} disablePadding sx={{ mb: 0.5 }}>
