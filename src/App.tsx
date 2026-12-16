@@ -20,6 +20,7 @@ import SpacesPage from './pages/SpacesPage';
 import MemoryPage from './pages/MemoryPage';
 import LoginPage from './pages/LoginPage';
 import TvPage from './tv/TvPage';
+import SharedArtifactPage from './pages/SharedArtifactPage';
 import DemoLandingPage from './pages/DemoLandingPage';
 import DemoExtensionPage from './pages/DemoExtensionPage';
 import DemoTelegramPage from './pages/DemoTelegramPage';
@@ -45,6 +46,9 @@ const App: React.FC = () => {
 
             {/* TV — fullscreen Fire Stick page. Does its own (pairing-based) auth. */}
             {!IS_DEMO && <Route path="/tv" element={<TvPage />} />}
+
+            {/* Shared artifacts — public, unauthenticated; served from a public Storage bucket. */}
+            {!IS_DEMO && <Route path="/shared/:id" element={<SharedArtifactPage />} />}
 
             {/* Everything else — gated unless demo */}
             <Route path="/*" element={
