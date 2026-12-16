@@ -174,11 +174,11 @@ const money = (n: number) => {
 const shortDate = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 export const OpenQuestionsStep: React.FC<{ userId: string }> = ({ userId }) => {
-  const q = useLive(userId, ['tv_checkins', 'financial_transactions', 'workouts', 'meals', 'journal_entries', 'tasks'], 6000, async () => {
+  const q = useLive(userId, ['daily_checkins', 'financial_transactions', 'workouts', 'meals', 'journal_entries', 'tasks'], 6000, async () => {
     const today = etDate();
     const yday = dayOffset(-1);
     const [ci, tx, wo, meals, jr, od] = await Promise.all([
-      supabase.from('tv_checkins').select('kind,value').eq('user_id', userId).eq('date', today),
+      supabase.from('daily_checkins').select('kind,value').eq('user_id', userId).eq('date', today),
       supabase.from('financial_transactions')
         .select('id,description,merchant_name,amount,date')
         .eq('user_id', userId).or('custom_category.is.null,custom_category.ilike.uncategorized')
