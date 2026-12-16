@@ -2,6 +2,36 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 // Service-role credentials bypass RLS. Every query therefore carries this immutable owner filter.
 export const MEMORY_OWNER_ID = 'ea8f4579-3ac6-4945-b64d-9daedeb63870';
+
+const EMBEDDING_SERVER_URL = process.env.MEMORY_EMBED_SERVER_URL || 'http://127.0.0.1:8711';
+const EMBEDDING_TIMEOUT_MS = 2000;
+
+/**
+ * Best-effort query embedding via the local embedding server (loopback-only
+ * daemon, see scripts/memory/embed_server.py). Returns null on any failure
+ * (server down, timeout, bad response) so callers can fall back to
+ * keyword-only search rather than fail the whole request — the embedding
+ * server is a latency/quality optimization, not a dependency.
+ */
+async function tryGetQueryEmbedding(query: string): Promise<number[] | null> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), EMBEDDING_TIMEOUT_MS);
+    const res = await fetch(`${EMBEDDING_SERVER_URL}/embed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: query }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { embedding?: unknown };
+    return Array.isArray(data.embedding) ? (data.embedding as number[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createMemoryDatabase(url: string, serviceKey: string) {
   if (!url || !serviceKey) throw new Error('Supabase URL and service key are required.');
   const client = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -19,7 +49,13 @@ export function createMemoryDatabaseFromClient(client: SupabaseClient, owner: st
       return data ?? [];
     },
     async search(query: string, limit = 20) {
-      const { data, error } = await client.rpc('memory_search', { p_query: query, p_limit: Math.max(1, Math.min(50, Math.floor(limit))) });
+      const boundedLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+      const embedding = await tryGetQueryEmbedding(query);
+      const { data, error } = await client.rpc('memory_search_hybrid', {
+        p_query: query,
+        p_embedding: embedding,
+        p_limit: boundedLimit,
+      });
       if (error) throw new Error(`Memory search failed: ${error.message}`);
       return data ?? [];
     },
