@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Divider, Paper, Slider, Stack, TextField, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { supabase } from '../lib/supabase';
-import { ingestMemory, parseMemoryImport } from '../lib/memory/ingest';
 import { correctMemoryClaim } from '../lib/memory/correct';
 import GraphView, { EntityLegend, GraphEntity, GraphRelation } from '../lib/memory/GraphView';
 
@@ -18,7 +17,6 @@ const MemoryPage: React.FC = () => {
   const [claimEntityLinks, setClaimEntityLinks] = useState<ClaimEntityLink[]>([]);
   const [selected, setSelected] = useState<Entity | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [hops, setHops] = useState(2);
-  const [importText, setImportText] = useState(''); const [importing, setImporting] = useState(false); const [importMessage, setImportMessage] = useState('');
   const [refreshToken, setRefreshToken] = useState(0); const [correctingClaimId, setCorrectingClaimId] = useState<string | null>(null);
   const [correctionText, setCorrectionText] = useState(''); const [correctionReason, setCorrectionReason] = useState('');
   const [correctionSaving, setCorrectionSaving] = useState(false); const [correctionMessage, setCorrectionMessage] = useState('');
@@ -88,10 +86,6 @@ const MemoryPage: React.FC = () => {
   return <Box sx={{maxWidth:1280,mx:'auto',p:{xs:2,md:4}}}>
     <Typography variant="h4" fontWeight={700} gutterBottom>Memory graph</Typography>
     <Typography color="text.secondary" sx={{mb:2}}>Source-backed entities and relationships, with semantic + keyword hybrid search under the hood. Graph display is capped at 250 nodes and traversal at 4 hops.</Typography>
-    <Paper variant="outlined" sx={{p:2,mb:2}}><Typography variant="h6">Import source-backed claims</Typography><Typography variant="body2" color="text.secondary" sx={{mb:1}}>Paste one JSON object. Use only material you intend to retain; each source key is a stable retry key.</Typography>
-      <TextField fullWidth multiline minRows={4} maxRows={10} value={importText} onChange={e=>setImportText(e.target.value)} placeholder={'{"source_type":"note","source_key":"notes:unique-id","title":"Note title","excerpt":"Evidence excerpt","claims":[{"claim":"A supported claim","entity_name":"Optional entity","entity_type":"topic"}]}'} inputProps={{'aria-label':'Source-backed memory import JSON'}}/>
-      <Stack direction="row" spacing={2} alignItems="center" sx={{mt:1}}><Button disabled={importing||!importText.trim()} variant="contained" onClick={async()=>{setImporting(true);setImportMessage('');try{const result=await ingestMemory(supabase,parseMemoryImport(importText));setImportMessage('Imported '+result.inserted+' new claim(s); retries are deduplicated.');setRefreshToken(n=>n+1);}catch(e){setImportMessage(e instanceof Error?e.message:'Import failed.');}finally{setImporting(false);}}}>{importing?'Importing…':'Import'}</Button>{importMessage&&<Typography role="status" variant="body2">{importMessage}</Typography>}</Stack>
-    </Paper>
     <Stack direction={{xs:'column',sm:'row'}} spacing={2} alignItems={{sm:'center'}}>
       <TextField fullWidth value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search entities, descriptions, or claims" InputProps={{startAdornment:<SearchIcon sx={{mr:1,color:'text.secondary'}}/>}}/>
       <Box sx={{minWidth:210}}><Typography variant="caption">Traversal depth: {hops} hops</Typography><Slider min={1} max={4} step={1} value={hops} onChange={(_,v)=>setHops(v as number)} aria-label="Traversal depth"/></Box>
