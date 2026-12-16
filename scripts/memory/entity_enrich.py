@@ -66,8 +66,19 @@ def call_groq(claim_text, api_key):
         # Default urllib User-Agent trips Groq's Cloudflare bot filter (HTTP 403, cf error 1010).
         headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json', 'User-Agent': 'curl/8.7.1'},
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        body = json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.load(resp)
+    except urllib.error.HTTPError as exc:
+        # Groq's own JSON-mode validator rejects a response before returning content
+        # when the model has nothing to extract (e.g. a claim with no named entities)
+        # and emits malformed/empty JSON. Treat that one case as "nothing found",
+        # not a hard failure -- every other HTTP error still propagates.
+        raw = exc.read()
+        error_body = json.loads(raw.decode()) if raw else {}
+        if exc.code == 400 and error_body.get('error', {}).get('code') == 'json_validate_failed':
+            return {'entities': [], 'relationships': []}
+        raise
     content = body['choices'][0]['message']['content']
     return json.loads(content)
 
@@ -116,6 +127,11 @@ def main():
                 rpc('memory_write_relationships', {
                     'p_source_type': source_type, 'p_source_key': source_key, 'p_relationships': valid_edges,
                 })
+            # Mark checked even with zero links found -- a claim with genuinely no
+            # extractable entities (e.g. a meta-observation with no named parties)
+            # must not keep re-appearing in memory_claims_missing_entity_links and
+            # re-billing Groq for the same answer every run.
+            rpc('memory_mark_entity_enrichment_checked', {'p_claim_id': claim_id})
             linked += 1
             print(f'{claim_id}: linked {len(valid_entities)} entities, {len(valid_edges)} relationships', flush=True)
         except (urllib.error.HTTPError, json.JSONDecodeError, KeyError, RuntimeError) as exc:
