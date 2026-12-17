@@ -190,7 +190,7 @@ export const OpenQuestionsStep: React.FC<{ userId: string }> = ({ userId }) => {
       supabase.from('journal_entries').select('date,raw_text').eq('user_id', userId).gte('date', dayOffset(-3)),
       supabase.from('tasks')
         .select('id,title,due_date')
-        .eq('user_id', userId).eq('assignee', 'harry').not('status', 'in', '(completed,cancelled,archived)').lt('due_date', today)
+        .eq('user_id', userId).eq('assignee', 'harry').in('status', ['pending', 'blocked']).lt('due_date', today)
         .order('due_date', { ascending: true }),
     ]);
     const scores: Record<string, number> = {};

@@ -58,9 +58,11 @@ interface TaskRowProps {
   onComplete?: () => void;
   completing?: boolean;
   focused?: boolean;
+  /** Optional trailing controls (e.g. quick actions); clicks do not open the row. */
+  actions?: React.ReactNode;
 }
 
-const TaskRow: React.FC<TaskRowProps> = ({ task, density = 'default', onClick, onComplete, completing = false, focused = false }) => {
+const TaskRow: React.FC<TaskRowProps> = ({ task, density = 'default', onClick, onComplete, completing = false, focused = false, actions }) => {
   const tv = density === 'tv';
   const pColor = P_COLOR[task.priority ?? 3];
   const due = task.due_date ? dueState(task.due_date) : null;
@@ -152,6 +154,20 @@ const TaskRow: React.FC<TaskRowProps> = ({ task, density = 'default', onClick, o
           size="small"
           sx={{ ...chipSx, flexShrink: 0, bgcolor: `${BLOCKED}26`, color: BLOCKED }}
         />
+      )}
+
+      {task.status === 'backlog' && (
+        <Chip
+          label="Backlog"
+          size="small"
+          sx={{ ...chipSx, flexShrink: 0, bgcolor: NEUTRAL_BG, color: tv ? C.dim : 'text.secondary' }}
+        />
+      )}
+
+      {actions && (
+        <Box onClick={(e) => e.stopPropagation()} sx={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+          {actions}
+        </Box>
       )}
     </Box>
   );
