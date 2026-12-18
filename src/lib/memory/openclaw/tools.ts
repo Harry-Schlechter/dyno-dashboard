@@ -6,7 +6,7 @@ export interface MemoryReader {
 export interface MemoryWriter {
   write(input: unknown): Promise<unknown>;
   preflightRelationships?(): Promise<void>;
-  writeRelationships?(sourceType: string, sourceKey: string, edges: Array<Record<string, string>>): Promise<unknown>;
+  writeRelationships?(sourceType: string, sourceKey: string, edges: Array<Record<string, string | number>>): Promise<unknown>;
 }
 
 function boundedLimit(value: unknown): number {
@@ -62,7 +62,23 @@ export function createMemoryWriteTool(writer: MemoryWriter) {
       const edges = ((input.relationships ?? []) as unknown[]).map((raw, index) => {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`Relationship ${index + 1} must be an object.`);
         const edge = raw as Record<string, unknown>;
-        return { from_entity_name: text(edge.from_entity_name, `relationships[${index}].from_entity_name`, 200)!, from_entity_type: edge.from_entity_type === undefined ? 'topic' : text(edge.from_entity_type, `relationships[${index}].from_entity_type`, 50)!, to_entity_name: text(edge.to_entity_name, `relationships[${index}].to_entity_name`, 200)!, to_entity_type: edge.to_entity_type === undefined ? 'topic' : text(edge.to_entity_type, `relationships[${index}].to_entity_type`, 50)!, relation: text(edge.relation, `relationships[${index}].relation`, 100)! };
+        const result: Record<string, string | number> = {
+          from_entity_name: text(edge.from_entity_name, `relationships[${index}].from_entity_name`, 200)!,
+          from_entity_type: edge.from_entity_type === undefined ? 'topic' : text(edge.from_entity_type, `relationships[${index}].from_entity_type`, 50)!,
+          to_entity_name: text(edge.to_entity_name, `relationships[${index}].to_entity_name`, 200)!,
+          to_entity_type: edge.to_entity_type === undefined ? 'topic' : text(edge.to_entity_type, `relationships[${index}].to_entity_type`, 50)!,
+          relation: text(edge.relation, `relationships[${index}].relation`, 100)!,
+        };
+        if (edge.confidence !== undefined) {
+          if (typeof edge.confidence !== 'number' || !Number.isFinite(edge.confidence) || edge.confidence < 0 || edge.confidence > 1) {
+            throw new Error(`relationships[${index}].confidence must be a number between 0 and 1.`);
+          }
+          result.confidence = edge.confidence;
+        }
+        if (edge.claim_index !== undefined) {
+          result.claim_index = text(edge.claim_index, `relationships[${index}].claim_index`, 200)!;
+        }
+        return result;
       });
       if (edges.length) {
         const preflight = writer.preflightRelationships;
