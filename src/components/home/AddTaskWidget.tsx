@@ -5,6 +5,7 @@ import { useTasks, Task } from '../../hooks/useTasks';
 import TaskModal from '../tasks/TaskModal';
 import TaskRow, { TaskGrid } from '../tasks/TaskRow';
 import { C } from '../../tv/ui';
+import { splitTasks } from '../../lib/taskGrouping';
 
 interface TaskWidgetProps {
   /** TV mode: every open task at once, 10-foot density, no add/edit/complete. */
@@ -18,13 +19,12 @@ const TaskWidget: React.FC<TaskWidgetProps> = ({ tv = false }) => {
   const [showBacklog, setShowBacklog] = useState(false);
   const [completing, setCompleting] = useState<Set<string>>(new Set());
 
-  const pending = tasks
-    .filter(t => t.status === 'pending' || t.status === 'blocked')
-    .sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3));
+  const groups = splitTasks(tasks);
+  const pending = groups.open.sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3));
+  const future = groups.future.sort((a, b) => (a.priority ?? 3) - (b.priority ?? 3));
 
   // Backlog = parked until Harry has a big chunk of time. Never counted as open.
-  const backlog = tasks
-    .filter(t => t.status === 'backlog')
+  const backlog = groups.parked
     .sort((a, b) =>
       (a.priority ?? 3) - (b.priority ?? 3) ||
       (a.created_at ?? '').localeCompare(b.created_at ?? ''));
@@ -98,7 +98,7 @@ const TaskWidget: React.FC<TaskWidgetProps> = ({ tv = false }) => {
           ))}
         </Stack>
 
-        {backlog.length > 0 && (
+        {backlog.length + future.length > 0 && (
           <Box sx={{ mt: 1 }}>
             <Button
               size="small"
@@ -106,10 +106,11 @@ const TaskWidget: React.FC<TaskWidgetProps> = ({ tv = false }) => {
               endIcon={showBacklog ? <ExpandLess /> : <ExpandMore />}
               sx={{ textTransform: 'none', color: 'text.secondary', px: 0.5 }}
             >
-              Backlog · {backlog.length}
+              Backlog · {backlog.length + future.length}
             </Button>
             {showBacklog && (
               <Stack spacing={0} sx={{ maxHeight: 340, overflowY: 'auto' }}>
+                {backlog.length > 0 && <Typography variant="caption" color="text.secondary" sx={{ px: 1, pt: 0.5 }}>Parked</Typography>}
                 {backlog.map(t => (
                   <TaskRow
                     key={t.id}
@@ -121,6 +122,10 @@ const TaskWidget: React.FC<TaskWidgetProps> = ({ tv = false }) => {
                       </Button>
                     }
                   />
+                ))}
+                {future.length > 0 && <Typography variant="caption" color="text.secondary" sx={{ px: 1, pt: 0.75 }}>Future</Typography>}
+                {future.map(t => (
+                  <TaskRow key={t.id} task={t} onClick={() => openEdit(t)} onComplete={() => complete(t.id)} completing={completing.has(t.id)} />
                 ))}
               </Stack>
             )}
