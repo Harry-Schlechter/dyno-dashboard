@@ -15,16 +15,21 @@ import {
 } from '../lib/energyBalance';
 
 import { etNow } from '../lib/et';
-// ── Cut parameters ──────────────────────────────────────────────────────────
-const CUT_START      = '2026-10-26';
-const CUT_END        = '2026-12-25';
-const START_WEIGHT   = 173.5;
-const TARGET_WEIGHT  = 160;
-const CAL_CEILING    = 2200;
-const PROTEIN_TARGET = 150;
+// ── Cut parameters come from the Supabase `cut_phases` table (active phase for today, ET). ──
+// Fallbacks only apply when a phase row leaves these null.
+const DEFAULT_CAL_CEILING = 2200;
+const DEFAULT_PROTEIN_TARGET = 150;
 
-const CUT_TOTAL_DAYS = differenceInDays(parseISO(CUT_END), parseISO(CUT_START));
-const IDEAL_RATE     = (START_WEIGHT - TARGET_WEIGHT) / CUT_TOTAL_DAYS; // lbs/day
+interface CutPhase {
+  name: string;
+  mode: 'cut' | 'maintenance' | 'off';
+  start_date: string;
+  end_date: string;
+  start_weight_lb: number | null;
+  target_weight_lb: number | null;
+  calorie_cap: number | null;
+  protein_target_g: number | null;
+}
 
 // ── Types ───────────────────────────────────────────────────────────────────
 interface DailyLog {
@@ -85,8 +90,13 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, sub, color = '#90caf9
 );
 
 // ── Main ─────────────────────────────────────────────────────────────────────
-const CutPage: React.FC = () => {
-  const today = useMemo(() => format(etNow(), 'yyyy-MM-dd'), []);
+const CutPageInner: React.FC<{ phase: CutPhase; today: string }> = ({ phase, today }) => {
+  const CUT_START = phase.start_date;
+  const CUT_END = phase.end_date;
+  const CAL_CEILING = phase.calorie_cap ?? DEFAULT_CAL_CEILING;
+  const PROTEIN_TARGET = phase.protein_target_g ?? DEFAULT_PROTEIN_TARGET;
+  const CUT_TOTAL_DAYS = Math.max(1, differenceInDays(parseISO(CUT_END), parseISO(CUT_START)));
+  const TARGET_WEIGHT = phase.target_weight_lb as number; // wrapper guarantees non-null
 
   const { data: weightRows, loading: weightLoading } = useSupabase<DailyLog>({
     table: 'daily_logs',
@@ -95,6 +105,12 @@ const CutPage: React.FC = () => {
     order: { column: 'date', ascending: true },
     limit: 500,
   });
+
+  // Start weight: the phase's value, else the first weigh-in on/after the phase start.
+  const START_WEIGHT: number = phase.start_weight_lb
+    ?? weightRows.find(r => r.date >= CUT_START && r.weight_lbs != null)?.weight_lbs
+    ?? TARGET_WEIGHT;
+  const IDEAL_RATE = (START_WEIGHT - TARGET_WEIGHT) / CUT_TOTAL_DAYS; // lbs/day
 
   const { data: mealRows, loading: mealLoading } = useSupabase<Meal>({
     table: 'meals',
@@ -120,7 +136,7 @@ const CutPage: React.FC = () => {
       weight: r.weight_lbs as number,
       day: differenceInDays(parseISO(r.date), parseISO(CUT_START)),
     }));
-  }, [weightRows]);
+  }, [weightRows, CUT_START]);
 
   // Scale-only regression: a handful of weigh-ins is mostly noise, so hide it until there are
   // 4+ weigh-ins spanning a week.
@@ -139,7 +155,7 @@ const CutPage: React.FC = () => {
   // ── Energy balance: adjusted Fitbit burn vs logged intake ────────────────
   const balance = useMemo(
     () => buildDailyBalance({ vitals: vitalsRows, meals: mealRows, since: CUT_START, today }),
-    [vitalsRows, mealRows, today],
+    [vitalsRows, mealRows, today, CUT_START],
   );
   const avgDef7  = useMemo(() => avgDeficit(balance, 7), [balance]);
   const avgDef14 = useMemo(() => avgDeficit(balance, 14), [balance]);
@@ -167,7 +183,7 @@ const CutPage: React.FC = () => {
       rows.push({ date, label: toShortDate(date), day: d, weight, smooth, ideal, trend, model });
     }
     return rows;
-  }, [weightData, smoothed, regression, balance, forwardDef]);
+  }, [weightData, smoothed, regression, balance, forwardDef, CUT_START, CUT_TOTAL_DAYS, IDEAL_RATE, START_WEIGHT]);
 
   // ── Nutrition data ───────────────────────────────────────────────────────
   const nutritionData = useMemo(() => {
@@ -189,7 +205,7 @@ const CutPage: React.FC = () => {
         protein:  Math.round(v.protein),
         logged: v.n > 0,
       }));
-  }, [mealRows]);
+  }, [mealRows, CUT_START]);
 
   // ── Stats ────────────────────────────────────────────────────────────────
   const daysIn = differenceInDays(parseISO(today), parseISO(CUT_START));
@@ -221,7 +237,7 @@ const CutPage: React.FC = () => {
     }
     if (!regression) return null;
     return Math.round((regression.slope * CUT_TOTAL_DAYS + regression.intercept) * 10) / 10;
-  }, [balance, forwardDef, regression]);
+  }, [balance, forwardDef, regression, CUT_TOTAL_DAYS, START_WEIGHT]);
 
   // Days to target at the regression pace (secondary check)
   const daysToTarget = useMemo(() => {
@@ -229,7 +245,7 @@ const CutPage: React.FC = () => {
     const day = (TARGET_WEIGHT - regression.intercept) / regression.slope;
     const date = format(addDays(parseISO(CUT_START), Math.round(day)), 'MMM d');
     return date;
-  }, [regression]);
+  }, [regression, CUT_START, TARGET_WEIGHT]);
 
   const pacePerWeek = regression ? Math.abs(regression.slope * 7) : null;
 
@@ -237,7 +253,7 @@ const CutPage: React.FC = () => {
   const modelEta = useMemo(() => {
     const day = modelEtaDay(START_WEIGHT, TARGET_WEIGHT, balance, forwardDef);
     return day == null ? null : format(addDays(parseISO(CUT_START), day), 'MMM d');
-  }, [balance, forwardDef]);
+  }, [balance, forwardDef, CUT_START, START_WEIGHT, TARGET_WEIGHT]);
   const modelPacePerWeek = avgDef7 != null ? (avgDef7 * 7) / KCAL_PER_LB : null;
 
   // Predicted vs scale (against the smoothed weight, with a tolerance band for normal swings)
@@ -248,10 +264,10 @@ const CutPage: React.FC = () => {
     const predicted = modelWeight(START_WEIGHT, balance, day, forwardDef);
     const gap = last.smooth - predicted; // + = scale heavier than the model says
     return { predicted, smooth: last.smooth, gap, onModel: Math.abs(gap) <= WEIGHT_BAND_LBS };
-  }, [balance, smoothed, forwardDef]);
+  }, [balance, smoothed, forwardDef, CUT_START, START_WEIGHT]);
   const impliedFactor = useMemo(
     () => impliedBurnFactor(balance, smoothed, START_WEIGHT),
-    [balance, smoothed],
+    [balance, smoothed, START_WEIGHT],
   );
 
   // Progress bar
@@ -312,7 +328,7 @@ const CutPage: React.FC = () => {
         <Box>
           <Typography variant="h4" fontWeight={700}>The Cut</Typography>
           <Typography variant="body2" color="text.secondary">
-            Oct 26 – Dec 25 · {START_WEIGHT} → {TARGET_WEIGHT} lbs · ≤{CAL_CEILING} cal · {PROTEIN_TARGET}g+ protein
+            {format(parseISO(CUT_START), 'MMM d')} – {format(parseISO(CUT_END), 'MMM d')} · {START_WEIGHT} → {TARGET_WEIGHT} lbs · ≤{CAL_CEILING} cal · {PROTEIN_TARGET}g+ protein
           </Typography>
         </Box>
         <Box flex={1} />
@@ -644,6 +660,59 @@ const CutPage: React.FC = () => {
       )}
     </Box>
   );
+};
+
+// ── Wrapper: pick today's phase from Supabase and handle non-cut states ─────
+const CutPage: React.FC = () => {
+  const today = useMemo(() => format(etNow(), 'yyyy-MM-dd'), []);
+  const { data: phaseRows, loading } = useSupabase<CutPhase>({
+    table: 'cut_phases',
+    select: 'name,mode,start_date,end_date,start_weight_lb,target_weight_lb,calorie_cap,protein_target_g',
+    order: { column: 'start_date', ascending: false },
+    limit: 50,
+  });
+  // Active = start <= today <= end; if phases share a boundary day, the later start wins.
+  const phase = useMemo(
+    () => phaseRows
+      .filter(r => r.start_date <= today && r.end_date >= today)
+      .sort((a, b) => b.start_date.localeCompare(a.start_date))[0] ?? null,
+    [phaseRows, today],
+  );
+
+  if (loading) {
+    return <Typography color="text.secondary" textAlign="center" py={6}>Loading cut phase…</Typography>;
+  }
+  if (!phase || phase.mode === 'off') {
+    return (
+      <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Typography variant="h4" fontWeight={700}>The Cut</Typography>
+        <Typography color="text.secondary">No cut or maintenance phase is scheduled for today.</Typography>
+      </Box>
+    );
+  }
+  if (phase.mode === 'maintenance') {
+    return (
+      <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Typography variant="h4" fontWeight={700}>Maintenance hold</Typography>
+        <Typography color="text.secondary">
+          {phase.name}: {format(parseISO(phase.start_date), 'MMM d')} – {format(parseISO(phase.end_date), 'MMM d')}.
+          Eating at maintenance, no deficit target. The cut resumes with the next phase.
+        </Typography>
+      </Box>
+    );
+  }
+  if (phase.target_weight_lb == null) {
+    return (
+      <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Typography variant="h4" fontWeight={700}>The Cut</Typography>
+        <Typography color="text.secondary">
+          {phase.name} ({format(parseISO(phase.start_date), 'MMM d')} – {format(parseISO(phase.end_date), 'MMM d')}):
+          target weight not set yet.
+        </Typography>
+      </Box>
+    );
+  }
+  return <CutPageInner phase={phase} today={today} />;
 };
 
 export default CutPage;
