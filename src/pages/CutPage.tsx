@@ -19,7 +19,8 @@ import { etNow } from '../lib/et';
 const CUT_START      = '2026-10-26';
 const CUT_END        = '2026-12-25';
 const START_WEIGHT   = 173.5;
-const TARGET_WEIGHT  = 160;
+// Harry reset this phase's goal to ~165 lb on 2026-12-19; pause starts Dec 25.
+const TARGET_WEIGHT  = 165;
 const CAL_CEILING    = 2200;
 const PROTEIN_TARGET = 150;
 
