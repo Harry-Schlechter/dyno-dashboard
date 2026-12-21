@@ -141,8 +141,8 @@ const HIGHLIGHTS = [
   },
   {
     label: 'Agent-generated pages',
-    to: '/spaces',
-    body: 'The agent writes whole pages into the app, like trip plans and project hubs, from a small set of approved components.',
+    to: '/artifacts',
+    body: 'The agent writes whole pages into the app, like trip plans and project hubs, tracked as real rows it can also archive.',
   },
 ];
 

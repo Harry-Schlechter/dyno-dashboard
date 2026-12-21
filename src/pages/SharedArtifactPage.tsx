@@ -1,43 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useParams } from 'react-router-dom';
 import { Box, Typography } from '@mui/material';
-
-const SUPABASE_URL = process.env.REACT_APP_SUPABASE_URL;
+import { useArtifactHtml } from '../hooks/useArtifactHtml';
 
 // Public, unauthenticated page for viewing an agent-generated artifact that's
 // been published to the public "artifacts" Storage bucket. Rendered in an
 // iframe (not dangerouslySetInnerHTML) so a shared artifact's own JS/CSS runs
 // in an isolated document and can never touch the dashboard's own auth state,
-// Supabase client, or DOM. Fetching the HTML and using srcDoc also avoids the
-// Storage bucket's text/plain response and restrictive sandbox CSP.
+// Supabase client, or DOM. Fetching the HTML and using srcDoc (via
+// useArtifactHtml) also avoids the Storage bucket's text/plain response and
+// restrictive sandbox CSP.
 const SharedArtifactPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const [html, setHtml] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState(false);
-
   const validId = !!id && /^[a-zA-Z0-9_-]+$/.test(id);
-
-  useEffect(() => {
-    if (!validId || !id) return;
-
-    let cancelled = false;
-    setHtml(null);
-    setLoadError(false);
-
-    fetch(`${SUPABASE_URL}/storage/v1/object/public/artifacts/${id}.html`)
-      .then((response) => {
-        if (!response.ok) throw new Error(`Artifact request failed: ${response.status}`);
-        return response.text();
-      })
-      .then((content) => {
-        if (!cancelled) setHtml(content);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
-      });
-
-    return () => { cancelled = true; };
-  }, [id, validId]);
+  const { html, loadError } = useArtifactHtml(validId ? `${id}.html` : null);
 
   if (!validId) {
     return (

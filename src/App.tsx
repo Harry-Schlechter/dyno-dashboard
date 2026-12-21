@@ -16,7 +16,8 @@ import CalendarPage from './pages/CalendarPage';
 import JournalPage from './pages/JournalPage';
 import SettingsPage from './pages/SettingsPage';
 import PatternsPage from './pages/PatternsPage';
-import SpacesPage from './pages/SpacesPage';
+import ArtifactsPage from './pages/ArtifactsPage';
+import ArtifactViewerPage from './pages/ArtifactViewerPage';
 import MemoryPage from './pages/MemoryPage';
 import LoginPage from './pages/LoginPage';
 import TvPage from './tv/TvPage';
@@ -75,12 +76,12 @@ const DashboardRoutes: React.FC = () => {
   const { user } = useAuth();
   const isGuest = user?.role === 'guest';
 
-  // Guests only see Spaces.
-  const ownerOnly = (el: React.ReactNode) => isGuest ? <Navigate to="/spaces" replace /> : <>{el}</>;
+  // Guests only see Artifacts.
+  const ownerOnly = (el: React.ReactNode) => isGuest ? <Navigate to="/artifacts" replace /> : <>{el}</>;
 
   return (
     <Routes>
-      <Route path="/" element={isGuest ? <Navigate to="/spaces" replace /> : <HomePage />} />
+      <Route path="/" element={isGuest ? <Navigate to="/artifacts" replace /> : <HomePage />} />
       <Route path="/health"        element={ownerOnly(<HealthPage />)} />
       <Route path="/nutrition"      element={<Navigate to="/health" replace />} />
       <Route path="/sleep"          element={<Navigate to="/health" replace />} />
@@ -96,8 +97,8 @@ const DashboardRoutes: React.FC = () => {
       <Route path="/settings"      element={<SettingsPage />} />
       <Route path="/patterns"      element={ownerOnly(<PatternsPage />)} />
       <Route path="/correlations"  element={<Navigate to="/patterns" replace />} />
-      <Route path="/spaces"        element={<SpacesPage index />} />
-      <Route path="/spaces/:slug"  element={<SpacesPage />} />
+      <Route path="/artifacts"       element={<ArtifactsPage />} />
+      <Route path="/artifacts/:slug" element={<ArtifactViewerPage />} />
       {IS_DEMO && <Route path="/telegram" element={<DemoTelegramPage />} />}
       {IS_DEMO && <Route path="/extension" element={<DemoExtensionPage />} />}
     </Routes>

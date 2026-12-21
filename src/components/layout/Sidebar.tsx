@@ -41,11 +41,11 @@ const ALL_NAV_ITEMS = [
   { label: 'Reflections', path: '/journal', icon: Book },
   { label: 'Memory',    path: '/memory',   icon: Hub },
   { label: 'Patterns',  path: '/patterns',  icon: Insights },
-  { label: 'Spaces',    path: '/spaces',    icon: AutoAwesome },
+  { label: 'Artifacts', path: '/artifacts', icon: AutoAwesome },
 ];
 
-// Guests only see Spaces.
-const GUEST_NAV_ITEMS = ALL_NAV_ITEMS.filter(i => i.path === '/spaces');
+// Guests only see Artifacts.
+const GUEST_NAV_ITEMS = ALL_NAV_ITEMS.filter(i => i.path === '/artifacts');
 
 // The demo's other surfaces (Telegram / Voice / Extension) are NOT in the
 // sidebar — the sidebar is the dashboard's own nav, and mixing them in implied

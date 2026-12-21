@@ -1030,6 +1030,30 @@ const FIXTURE: Record<string, any[]> = {
   extension_pairing: [],
   dashboard_feedback: [],
   observation_feedback: [],
+  artifacts: [
+    {
+      id: 'demo-artifact-1',
+      slug: 'demo-trip-plan',
+      title: 'Demo — Weekend Trip Options',
+      kind: 'trip',
+      status: 'live',
+      visibility: 'private',
+      storage_path: 'demo-trip-plan.html',
+      summary: 'Three invented itineraries, agent-written.',
+      created_at: '2026-11-02T00:00:00Z',
+    },
+    {
+      id: 'demo-artifact-2',
+      slug: 'demo-morning-briefing',
+      title: 'Demo — Morning Briefing',
+      kind: 'morning',
+      status: 'live',
+      visibility: 'private',
+      storage_path: 'demo-morning-briefing.html',
+      summary: 'A sample daily artifact the agent generates each morning.',
+      created_at: '2026-12-01T00:00:00Z',
+    },
+  ],
 };
 
 export default FIXTURE;
