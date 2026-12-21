@@ -2,6 +2,10 @@
   publish = "build"
   command = "npm run build"
 
+[[edge_functions]]
+  function = "shared-og-tags"
+  path = "/shared/*"
+
 # Voice backend lives on the VPS, reached through the Cloudflare tunnel.
 # Proxy same-origin /api/* → the tunnel so the browser never does a
 # cross-origin call (no CORS, no login hang). The user only ever visits
