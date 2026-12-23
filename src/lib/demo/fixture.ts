@@ -998,6 +998,90 @@ const profiles = [
   { id: 'demo', user_id: 'demo', email: 'demo@dyno', role: 'owner', allowed_spaces: [] },
 ];
 
+// ── Memory graph (knowledge graph: entities, relationships, claims, sources) ─
+// Ties directly into the journal/notes cast above (Sam, Jordan, Alex) so the
+// graph reads as something genuinely extracted from this demo's own journal,
+// not an unrelated showcase dataset.
+
+const memory_entities = [
+  { id: 'me-sam',        name: 'Sam',              entity_type: 'person',       description: 'Partner. Wedding planning in progress, date locked for the fall.', status: 'active' },
+  { id: 'me-jordan',     name: 'Jordan',           entity_type: 'person',       description: 'Friend. Golf regular at Riverbend; has done the Lisbon trip twice.', status: 'active' },
+  { id: 'me-alex',       name: 'Alex',             entity_type: 'person',       description: 'Potential contract client — ongoing conversation about scope and timing.', status: 'active' },
+  { id: 'me-riverbend',  name: 'Riverbend',        entity_type: 'place',        description: 'Golf course. Regular round with Jordan.', status: 'active' },
+  { id: 'me-lisbon',     name: 'Lisbon',           entity_type: 'trip',         description: 'Planned spring trip. Jordan has strong opinions on where to stay.', status: 'active' },
+  { id: 'me-venue',      name: 'Downtown Venue',   entity_type: 'place',        description: 'Wedding venue, walked through in person with Sam — made the shortlist.', status: 'active' },
+  { id: 'me-wedding',    name: 'Wedding',          entity_type: 'event',        description: 'Date locked for the fall. Venue shortlist down to three; photographer still open.', status: 'active' },
+  { id: 'me-contract',   name: "Alex's contract work", entity_type: 'project',  description: 'Possible freelance opportunity raised by Alex; timing is the open question.', status: 'active' },
+  { id: 'me-roadmap',    name: 'Roadmap review',   entity_type: 'topic',        description: 'Recurring work-stress topic; a rough review session shows up repeatedly in the journal.', status: 'active' },
+  { id: 'me-checking',   name: 'Checking',         entity_type: 'account',      description: 'Primary checking account at Sample Bank.', status: 'active' },
+  { id: 'me-dining',     name: 'Dining out',       entity_type: 'topic',        description: 'Recurring budget leak flagged in both journal entries and the subscription/spending audit.', status: 'active' },
+  { id: 'me-sunday',     name: 'Sunday pattern',   entity_type: 'topic',        description: 'Recurring Sunday-evening work-stress dip, first noticed in journaling and now confirmed across multiple weekly reviews.', status: 'active' },
+  { id: 'me-deadlift',   name: 'Deadlift',         entity_type: 'topic',        description: 'Primary lift being tracked; progressing from a hard single to a clean triple at 305-315 over two months.', status: 'active' },
+];
+
+const memory_sources = [
+  { id: 'ms-j10', title: 'Journal — dinner with Sam',       source_type: 'journal', excerpt: 'Talked about the wedding timeline and actually made decisions instead of circling.', source_uri: null, occurred_at: daysAgo(38) },
+  { id: 'ms-j6',  title: 'Journal — golf with Jordan',      source_type: 'journal', excerpt: 'Golf with Jordan at Riverbend. Shot an 86 which I will take.', source_uri: null, occurred_at: daysAgo(17) },
+  { id: 'ms-j5',  title: 'Journal — call with Alex',        source_type: 'journal', excerpt: 'Long call with Alex about the contract work — could be a real opportunity.', source_uri: null, occurred_at: daysAgo(13) },
+  { id: 'ms-j16', title: 'Journal — trip planning call',    source_type: 'journal', excerpt: 'Long call with Jordan about the trip. He has done that trip twice.', source_uri: null, occurred_at: daysAgo(67) },
+  { id: 'ms-j18', title: 'Journal — venue walkthrough',     source_type: 'journal', excerpt: 'Sam and I walked the venue across town. Much better in person.', source_uri: null, occurred_at: daysAgo(78) },
+  { id: 'ms-n6',  title: 'Note — wedding decisions so far', source_type: 'note',    excerpt: 'Date locked for the fall. Venue shortlist down to three.', source_uri: null, occurred_at: daysAgo(20) },
+  { id: 'ms-n7',  title: 'Note — subscription audit',       source_type: 'note',    excerpt: 'Four active subscriptions totalling $105.97/mo.', source_uri: null, occurred_at: daysAgo(25) },
+  { id: 'ms-n5',  title: 'Note — Sunday pattern review',     source_type: 'note',    excerpt: 'Across 60 days, 5 of 9 work-stress entries fall on a Sunday.', source_uri: null, occurred_at: daysAgo(14) },
+];
+
+const memory_claims = [
+  { id: 'mc-1', claim: "Sam and I locked the wedding date for the fall.",                          status: 'active', occurred_at: daysAgo(38), created_at: daysAgo(38), entity_id: 'me-sam',      source_id: 'ms-j10', supersedes_id: null },
+  { id: 'mc-2', claim: "Narrowed the wedding venue shortlist to three after walking Downtown Venue.", status: 'active', occurred_at: daysAgo(78), created_at: daysAgo(78), entity_id: 'me-venue',    source_id: 'ms-j18', supersedes_id: null },
+  { id: 'mc-3', claim: "Shot an 86 at Riverbend with Jordan.",                                      status: 'active', occurred_at: daysAgo(17), created_at: daysAgo(17), entity_id: 'me-jordan',   source_id: 'ms-j6',  supersedes_id: null },
+  { id: 'mc-4', claim: "Jordan has done the Lisbon trip twice and recommended where to stay.",       status: 'active', occurred_at: daysAgo(67), created_at: daysAgo(67), entity_id: 'me-jordan',   source_id: 'ms-j16', supersedes_id: null },
+  { id: 'mc-5', claim: "Alex raised a possible contract opportunity, timing still unclear.",         status: 'active', occurred_at: daysAgo(13), created_at: daysAgo(13), entity_id: 'me-alex',    source_id: 'ms-j5',  supersedes_id: null },
+  { id: 'mc-6', claim: "Four active subscriptions total $105.97/mo; two overlap in practice.",       status: 'active', occurred_at: daysAgo(25), created_at: daysAgo(25), entity_id: 'me-dining',  source_id: 'ms-n7',  supersedes_id: null },
+  { id: 'mc-7', claim: "Sunday work-stress entries occur in 5 of the last 9 weeks, well above the weekday average.", status: 'active', occurred_at: daysAgo(14), created_at: daysAgo(14), entity_id: 'me-sunday', source_id: 'ms-n5', supersedes_id: null },
+  { id: 'mc-8', claim: "Photographer still undecided for the wedding.",                              status: 'active', occurred_at: daysAgo(20), created_at: daysAgo(20), entity_id: 'me-wedding', source_id: 'ms-n6', supersedes_id: null },
+];
+
+const memory_claim_entities = [
+  { claim_id: 'mc-1', entity_id: 'me-sam' },
+  { claim_id: 'mc-1', entity_id: 'me-wedding' },
+  { claim_id: 'mc-2', entity_id: 'me-venue' },
+  { claim_id: 'mc-2', entity_id: 'me-wedding' },
+  { claim_id: 'mc-2', entity_id: 'me-sam' },
+  { claim_id: 'mc-3', entity_id: 'me-jordan' },
+  { claim_id: 'mc-3', entity_id: 'me-riverbend' },
+  { claim_id: 'mc-4', entity_id: 'me-jordan' },
+  { claim_id: 'mc-4', entity_id: 'me-lisbon' },
+  { claim_id: 'mc-5', entity_id: 'me-alex' },
+  { claim_id: 'mc-5', entity_id: 'me-contract' },
+  { claim_id: 'mc-6', entity_id: 'me-dining' },
+  { claim_id: 'mc-6', entity_id: 'me-checking' },
+  { claim_id: 'mc-7', entity_id: 'me-sunday' },
+  { claim_id: 'mc-7', entity_id: 'me-roadmap' },
+  { claim_id: 'mc-8', entity_id: 'me-wedding' },
+];
+
+const memory_relationships = [
+  { id: 'mr-1', from_entity_id: 'me-sam',     to_entity_id: 'me-wedding',  relation_type: 'planning',    confidence: 0.95, status: 'active' },
+  { id: 'mr-2', from_entity_id: 'me-wedding', to_entity_id: 'me-venue',    relation_type: 'shortlisted',  confidence: 0.9,  status: 'active' },
+  { id: 'mr-3', from_entity_id: 'me-jordan',  to_entity_id: 'me-riverbend',relation_type: 'plays_golf_at',confidence: 0.9,  status: 'active' },
+  { id: 'mr-4', from_entity_id: 'me-jordan',  to_entity_id: 'me-lisbon',   relation_type: 'advising_on',  confidence: 0.85, status: 'active' },
+  { id: 'mr-5', from_entity_id: 'me-alex',    to_entity_id: 'me-contract', relation_type: 'proposed',     confidence: 0.8,  status: 'active' },
+  { id: 'mr-6', from_entity_id: 'me-dining',  to_entity_id: 'me-checking', relation_type: 'charged_to',   confidence: 0.75, status: 'active' },
+  { id: 'mr-7', from_entity_id: 'me-sunday',  to_entity_id: 'me-roadmap',  relation_type: 'correlated_with', confidence: 0.7, status: 'active' },
+  { id: 'mr-8', from_entity_id: 'me-roadmap', to_entity_id: 'me-contract', relation_type: 'competes_for_time_with', confidence: 0.6, status: 'active' },
+];
+
+// ── Recommendations (3-horizon forecasting pipeline output) ─────────────────
+
+const recommendations = [
+  { id: 'rec-d1', user_id: 'demo', horizon: 'daily',   made_on: daysAgo(0), target_date: daysAgo(0), rank: 1, rec: 'Protect the 2-6pm deep work block today — it has outperformed the rest of the day every time it happened this month.', why: 'Afternoon deep-work sessions correlate with your highest-rated work days in the journal.', tags_used: ['work', 'journal'], created_at: daysAgo(0) },
+  { id: 'rec-d2', user_id: 'demo', horizon: 'daily',   made_on: daysAgo(0), target_date: daysAgo(0), rank: 2, rec: 'Light session today, not a rest day — yesterday\'s volume was high and recovery is trending down slightly.', why: 'Recovery score dipped 8 points after yesterday\'s session; a full rest day isn\'t needed yet.', tags_used: ['recovery', 'workouts'], created_at: daysAgo(0) },
+  { id: 'rec-w1', user_id: 'demo', horizon: 'weekly',  made_on: daysAgo(2), target_date: daysAgo(2), rank: 1, rec: 'Plan something specific for Sunday evening instead of leaving it open — the dread shows up most on unstructured Sundays.', why: 'Sunday work-stress journal entries are 5 of the last 9 weeks, vs. a 7.1 average mood on other days.', tags_used: ['journal', 'pattern'], created_at: daysAgo(2) },
+  { id: 'rec-w2', user_id: 'demo', horizon: 'weekly',  made_on: daysAgo(2), target_date: daysAgo(2), rank: 2, rec: 'Revisit the two overlapping subscriptions before the next renewal cycle.', why: 'Music and Streaming Plus cover similar usage; one is likely redundant.', tags_used: ['finance'], created_at: daysAgo(2) },
+  { id: 'rec-m1', user_id: 'demo', horizon: 'monthly', made_on: daysAgo(9), target_date: daysAgo(9), rank: 1, rec: 'Give Alex a firm answer on the contract timing this month rather than letting it drift — it keeps surfacing as a source of low-grade stress.', why: 'The contract question has appeared in 3 journal entries over 6 weeks without resolution.', tags_used: ['work', 'journal'], created_at: daysAgo(9) },
+  { id: 'rec-m2', user_id: 'demo', horizon: 'monthly', made_on: daysAgo(9), target_date: daysAgo(9), rank: 2, rec: 'Lock the photographer decision before venue availability windows start narrowing further.', why: 'Venue is shortlisted to three; photographer is the one open wedding item with no recent progress.', tags_used: ['wedding'], created_at: daysAgo(9) },
+];
+
 const FIXTURE: Record<string, any[]> = {
   daily_logs,
   daily_macros,
@@ -1030,6 +1114,12 @@ const FIXTURE: Record<string, any[]> = {
   extension_pairing: [],
   dashboard_feedback: [],
   observation_feedback: [],
+  memory_entities,
+  memory_sources,
+  memory_claims,
+  memory_claim_entities,
+  memory_relationships,
+  recommendations,
   artifacts: [
     {
       id: 'demo-artifact-1',
